@@ -13,369 +13,222 @@
 
 package solutions.bellatrix.playwright.infrastructure;
 
-import com.google.gson.Gson;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
 import com.microsoft.playwright.Playwright;
-import io.restassured.RestAssured;
-import io.restassured.http.ContentType;
-import lombok.Getter;
-import org.apache.commons.lang3.NotImplementedException;
-import solutions.bellatrix.core.configuration.ConfigurationService;
-import solutions.bellatrix.core.utilities.DebugInformation;
-import solutions.bellatrix.core.utilities.ShutdownManager;
-import solutions.bellatrix.core.utilities.SingletonFactory;
-import solutions.bellatrix.core.utilities.TimestampBuilder;
-import solutions.bellatrix.playwright.configuration.GridSettings;
+import solutions.bellatrix.core.plugins.FailureCollector;
+import solutions.bellatrix.playwright.components.shadowdom.ShadowDomService;
+import solutions.bellatrix.playwright.configuration.TimeoutSettings;
 import solutions.bellatrix.playwright.configuration.WebSettings;
-import solutions.bellatrix.playwright.infrastructure.httptraffic.Requests;
-import solutions.bellatrix.playwright.infrastructure.httptraffic.Responses;
-import solutions.bellatrix.playwright.infrastructure.httptraffic.Traffic;
 import solutions.bellatrix.playwright.utilities.Settings;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Properties;
+import java.time.ZoneId;
+import java.util.Objects;
 
-@SuppressWarnings("ALL")
-public class PlaywrightService {
-    private static ThreadLocal<PlaywrightManager> PLAYWRIGHT_MANAGER = new ThreadLocal<>();
+public final class PlaywrightService {
+    private static final ThreadLocal<BrowserSession> SESSION = new ThreadLocal<>();
 
-    static {
-        var driverManager = new PlaywrightManager();
-        SingletonFactory.register(driverManager);
-        ShutdownManager.register(driverManager::close);
-        PLAYWRIGHT_MANAGER.set(driverManager);
+    private PlaywrightService() {
     }
 
     public static WrappedBrowser start(BrowserConfiguration configuration) {
-        return PLAYWRIGHT_MANAGER.get().start(configuration);
+        return start(configuration, false, false, null);
     }
-    
-    public static void restartBrowserContext() {
-        PLAYWRIGHT_MANAGER.get().restartBrowserContext();
+
+    static WrappedBrowser startTest(BrowserConfiguration configuration, boolean retainContext, boolean reuseContext) {
+        return start(configuration, retainContext, reuseContext, null);
+    }
+
+    private static WrappedBrowser start(BrowserConfiguration configuration, boolean retainContext, boolean reuseContext,
+                                        String storageState) {
+        Objects.requireNonNull(configuration, "Browser configuration is required");
+        var settings = Settings.web();
+        var executionType = settings.getExecutionType();
+        if (executionType != null && !executionType.equalsIgnoreCase("regular")
+                && !executionType.equalsIgnoreCase("local")) {
+            throw new IllegalArgumentException("Unsupported browser execution type: " + executionType);
+        }
+
+        var launchOptions = launchOptions(configuration, settings);
+        var existing = SESSION.get();
+        if (existing != null && (!existing.browser().getBrowser().isConnected()
+                || !existing.launchOptions().equals(launchOptions))) {
+            close();
+            existing = null;
+        }
+
+        try {
+            var browser = existing == null ? launch(launchOptions) : existing.browser();
+            SESSION.set(new BrowserSession(browser, configuration, launchOptions, retainContext));
+            if (reuseContext && retainContext && existing != null && existing.retainContext()
+                    && configuration.equals(existing.configuration()) && browser.hasOpenContext()) {
+                browser.prepareNextTest();
+            } else {
+                browser.closeContext();
+                browser.openContext(contextOptions(configuration, settings, storageState), settings);
+            }
+            return browser;
+        } catch (RuntimeException | Error failure) {
+            var failures = new FailureCollector(failure);
+            failures.run(PlaywrightService::close);
+            failures.throwIfAny();
+            throw failure;
+        }
+    }
+
+    public static void closeContext() {
+        var browser = wrappedBrowser();
+        if (browser != null) {
+            browser.closeContext();
+        }
     }
 
     public static void close() {
-        PLAYWRIGHT_MANAGER.get().close();
+        var browser = wrappedBrowser();
+        SESSION.remove();
+        if (browser != null) {
+            browser.close();
+        }
     }
 
-    public static WrappedBrowser wrappedBrowser() {
-        return PLAYWRIGHT_MANAGER.get().wrappedBrowser;
+    public static void restartBrowserContext() {
+        restartBrowserContext(null);
     }
 
-    public static void wrappedBrowser(WrappedBrowser driver) {
-        PLAYWRIGHT_MANAGER.get().wrappedBrowser = driver;
+    /**
+     * Replaces the current test's context with a new one that starts from a Playwright storage state
+     * (cookies and localStorage, as returned by {@link BrowserContext#storageState()}); null starts it empty.
+     * With class scope the new context is kept for the following tests of the class like the one it replaces.
+     */
+    public static void restartBrowserContext(String storageState) {
+        BrowserSession session = Objects.requireNonNull(SESSION.get(), "No browser is running");
+        start(session.configuration(), session.retainContext(), false, storageState);
     }
 
     public static BrowserConfiguration browserConfiguration() {
-        return PLAYWRIGHT_MANAGER.get().browserConfiguration;
+        var session = SESSION.get();
+        return session == null ? null : session.configuration();
     }
 
-    private static class PlaywrightManager {
-        private PlaywrightManager() {
-        }
-        private boolean disposed = true;
-        @Getter private BrowserConfiguration browserConfiguration;
-        private Playwright playwright;
-        private WrappedBrowser wrappedBrowser;
-        private boolean isBuildNameSet = false;
-        private String buildName;
+    public static WrappedBrowser wrappedBrowser() {
+        var session = SESSION.get();
+        return session == null ? null : session.browser();
+    }
 
-        public WrappedBrowser start(BrowserConfiguration configuration) {
-            if (disposed) {
-                browserConfiguration(configuration);
-                playwright = Playwright.create();
-                disposed = false;
-                var executionType = Settings.web().getExecutionType();
-                if (executionType.equals("regular")) {
-                    return initializeBrowserWrapperRegularMode();
-                } else {
-                    var gridSettings = ConfigurationService.get(WebSettings.class).getGridSettings().stream().filter(g -> g.getProviderName().equals(executionType.toLowerCase())).findFirst().orElse(null);
-                    assert gridSettings != null : String.format("The specified execution type '%s' is not declared in the configuration", executionType);
-                    return initializeBrowserWrapperGridMode(gridSettings);
-                }
+    private static WrappedBrowser launch(LaunchOptions launch) {
+        var playwright = Playwright.create();
+        try {
+            ShadowDomService.registerSelectors(playwright);
+            var type = launch.type();
+            var browserType = switch (type) {
+                case CHROMIUM, CHROMIUM_HEADLESS, EDGE, EDGE_HEADLESS -> playwright.chromium();
+                case FIREFOX, FIREFOX_HEADLESS -> playwright.firefox();
+                case WEBKIT, WEBKIT_HEADLESS -> playwright.webkit();
+                default -> throw new IllegalArgumentException("Unsupported browser: " + type);
+            };
+            var options = new BrowserType.LaunchOptions().setHeadless(launch.headless());
+            if (type == BrowserTypes.EDGE || type == BrowserTypes.EDGE_HEADLESS) {
+                options.setChannel("msedge");
             }
-            else return wrappedBrowser();
+            return new WrappedBrowser(playwright, browserType.launch(options));
+        } catch (RuntimeException | Error failure) {
+            var failures = new FailureCollector(failure);
+            failures.run(playwright::close);
+            failures.throwIfAny();
+            throw failure;
         }
+    }
 
-        public void close() {
-            if (disposed) {
-                return;
+    private static LaunchOptions launchOptions(BrowserConfiguration configuration, WebSettings settings) {
+        var type = switch (configuration.getBrowserTypes()) {
+            case CHROME, CHROME_HEADLESS, CHROME_MOBILE -> BrowserTypes.CHROMIUM_HEADLESS;
+            default -> configuration.getBrowserTypes();
+        };
+        boolean headlessByType = type != BrowserTypes.CHROMIUM && type != BrowserTypes.EDGE
+                && type != BrowserTypes.FIREFOX && type != BrowserTypes.WEBKIT;
+        return new LaunchOptions(type, Objects.requireNonNullElse(settings.getHeadless(), headlessByType));
+    }
+
+    private static Browser.NewContextOptions contextOptions(BrowserConfiguration configuration, WebSettings settings,
+                                                            String storageState) {
+        Browser.NewContextOptions options = contextOptions(configuration, settings);
+        if (storageState != null) {
+            options.setStorageState(storageState);
+        }
+        return options;
+    }
+
+    static Browser.NewContextOptions contextOptions(BrowserConfiguration configuration, WebSettings settings) {
+        var context = settings.getContextSettings();
+        var options = new Browser.NewContextOptions()
+                .setLocale("en-US")
+                .setTimezoneId(ZoneId.systemDefault().getId());
+        if (context != null && context.isShouldSetContextSettings()) {
+            options.setIgnoreHTTPSErrors(context.isIgnoreHTTPSErrors())
+                    .setAcceptDownloads(context.isAcceptDownloads())
+                    .setBypassCSP(context.isBypassCSP())
+                    .setJavaScriptEnabled(context.isJsEnabled());
+            if (context.isShouldSetGeolocation() && context.getGeolocation() != null) {
+                options.setGeolocation(context.getGeolocation());
             }
-            if (playwright != null) {
-                DebugInformation.debugInfo("SHUTTING DOWN PLAYWRIGHT");
-                if (wrappedBrowser() != null) {
-                    wrappedBrowser().close();
-                }
-                playwright = null;
-                if (wrappedBrowser().getGridSessionId() != null) {
-                    RestAssured.baseURI = ConfigurationService.get(WebSettings.class).getGridSettings().stream().filter(g -> g.getProviderName().equals(Settings.web().getExecutionType().toLowerCase())).findFirst().orElse(null).getUrl();
-                    var response = RestAssured.given()
-                            .delete(String.format("/session/%s", wrappedBrowser().getGridSessionId()));
-                }
+            if (context.getHTTPCredentials() != null) {
+                options.setHttpCredentials(context.getHTTPCredentials());
             }
-            disposed = true;
-        }
-
-        public void restartBrowserContext() {
-            DebugInformation.debugInfo("RESTARTING CONTEXT");
-            wrappedBrowser().changeContext(intializeBrowserContext());
-        }
-
-        private WrappedBrowser initializeBrowserWrapperRegularMode() {
-            wrappedBrowser(new WrappedBrowser(playwright));
-            wrappedBrowser().setBrowser(initializeBrowserRegularMode());
-            wrappedBrowser().setCurrentContext(intializeBrowserContext());
-            wrappedBrowser().setCurrentPage(wrappedBrowser().getCurrentContext().newPage());
-            return wrappedBrowser();
-        }
-
-        private WrappedBrowser initializeBrowserWrapperGridMode(GridSettings gridSettings) {
-            wrappedBrowser(new WrappedBrowser(playwright));
-            wrappedBrowser().setBrowser(initializeBrowserGridMode(gridSettings));
-            wrappedBrowser().setCurrentContext(intializeBrowserContext());
-            wrappedBrowser().setCurrentPage(wrappedBrowser().getCurrentContext().newPage());
-            return wrappedBrowser();
-        }
-
-        private Browser initializeBrowserRegularMode() {
-            BrowserTypes browserTypes = browserConfiguration().getBrowserTypes();
-            switch (browserTypes) {
-                case CHROMIUM -> {
-                    var browserType = playwright.chromium();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setHeadless(false);
-                    launchOptions.setArgs(List.of("--log-level=3", "--remote-allow-origins=*"));
-                    launchOptions.setTimeout(Settings.web().getArtificialDelayBeforeAction());
-                    // System.setProperty("webdriver.chrome.silentOutput", "true"); ?
-                    return browser(browserType.launch(launchOptions));
-                }
-                case CHROMIUM_HEADLESS -> {
-                    var browserType = playwright.chromium();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setHeadless(true);
-                    launchOptions.setArgs(List.of("--log-level=3"));
-                    // System.setProperty("webdriver.chrome.silentOutput", "true"); ?
-                    return browser(browserType.launch(launchOptions));
-                }
-                case CHROME -> {
-                    var browserType = playwright.chromium();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setChannel("chrome");
-                    launchOptions.setHeadless(false);
-                    launchOptions.setArgs(List.of("--log-level=3", "--remote-allow-origins=*"));
-                    launchOptions.setTimeout(Settings.web().getArtificialDelayBeforeAction());
-                    // System.setProperty("webdriver.chrome.silentOutput", "true"); ?
-                    return browser(browserType.launch(launchOptions));
-                }
-                case CHROME_HEADLESS -> {
-                    var browserType = playwright.chromium();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setChannel("chrome");
-                    launchOptions.setHeadless(true);
-                    launchOptions.setArgs(List.of("--log-level=3"));
-                    // System.setProperty("webdriver.chrome.silentOutput", "true"); ?
-                    return browser(browserType.launch(launchOptions));
-                }
-                case FIREFOX -> {
-                    var browserType = playwright.firefox();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setHeadless(false);
-                    launchOptions.setTimeout(Settings.web().getArtificialDelayBeforeAction());
-                    return browser(browserType.launch(launchOptions));
-                }
-                case FIREFOX_HEADLESS -> {
-                    var browserType = playwright.firefox();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setHeadless(true);
-                    return browser(browserType.launch(launchOptions));
-                }
-                case EDGE -> {
-                    var browserType = playwright.chromium();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setChannel("msedge");
-                    launchOptions.setHeadless(false);
-                    // launchOptions.setArgs(List.of("--log-level=3"));
-                    // System.setProperty("webdriver.chrome.silentOutput", "true"); ?
-                    return browser(browserType.launch(launchOptions));
-                }
-                case EDGE_HEADLESS -> {
-                    var browserType = playwright.chromium();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setChannel("msedge");
-                    launchOptions.setHeadless(true);
-                    // launchOptions.setArgs(List.of("--log-level=3"));
-                    // System.setProperty("webdriver.chrome.silentOutput", "true"); ?
-                    return browser(browserType.launch(launchOptions));
-                }
-                case WEBKIT -> {
-                    var browserType = playwright.webkit();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setHeadless(false);
-                    launchOptions.setTimeout(Settings.web().getArtificialDelayBeforeAction());
-                    return browser(browserType.launch(launchOptions));
-                }
-                case WEBKIT_HEADLESS -> {
-                    var browserType = playwright.webkit();
-                    BrowserType.LaunchOptions launchOptions = new BrowserType.LaunchOptions();
-                    launchOptions.setHeadless(true);
-                    return browser(browserType.launch(launchOptions));
-                }
-                default -> throw new IllegalArgumentException("Unsupported.");
+            if (context.getLocale() != null && !context.getLocale().isBlank()) {
+                options.setLocale(context.getLocale());
+            }
+            if (context.getTimezoneId() != null && !context.getTimezoneId().isBlank()) {
+                options.setTimezoneId(context.getTimezoneId());
+            }
+            if (context.getUserAgent() != null && !context.getUserAgent().isBlank()) {
+                options.setUserAgent(context.getUserAgent());
+            }
+            if (context.getPermissions() != null) {
+                options.setPermissions(context.getPermissions());
             }
         }
-
-        private BrowserContext intializeBrowserContext() {
-            Browser.NewContextOptions options = getContextOptions();
-            var context = browser().newContext(options);
-            if (Settings.web().getShouldCaptureHttpTraffic()) {
-                startRecordingHttpTraffic(context);
-            }
-            return context;
+        if (settings.getBaseUrl() != null && !settings.getBaseUrl().isBlank()) {
+            options.setBaseURL(settings.getBaseUrl());
         }
 
-        // ToDo Browser Context options
-        private Browser.NewContextOptions getContextOptions() {
-            Browser.NewContextOptions options = new Browser.NewContextOptions();
-//        if (Settings.context().isShouldSetContextSettings()) {
-//            options.setIgnoreHTTPSErrors(Settings.context().isIgnoreHTTPSErrors());
-//            options.setAcceptDownloads(Settings.context().isAcceptDownloads());
-//            options.setBypassCSP(Settings.context().isBypassCSP());
-//            options.setBaseURL(Settings.web().getBaseUrl());
-//            options.setGeolocation(Settings.context().getGeolocation());
-//            options.setHttpCredentials(Settings.context().getHTTPCredentials());
-//            options.setJavaScriptEnabled(Settings.context().isJsEnabled());
-//            options.setLocale(Settings.context().getLocale());
-//            options.setTimezoneId(Settings.context().getTimezoneId());
-//            options.setUserAgent(Settings.context().getUserAgent());
-//        }
-            options.setIgnoreHTTPSErrors(true);
-            // ToDo setProxy
-            return options;
+        var device = configuration.getDeviceName();
+        if (configuration.getBrowserTypes() == BrowserTypes.CHROME_MOBILE && device == DeviceName.NOT_SET) {
+            throw new IllegalArgumentException("Mobile Chromium requires a device profile");
         }
-
-        private void startRecordingHttpTraffic(BrowserContext context) {
-            Traffic.getRequestContainers().add(new Requests(context));
-            context.onRequest(x -> Traffic.getContextSpecificRequests(context).add(x));
-            Traffic.getResponseContainers().add(new Responses(context));
-            context.onResponse(x -> Traffic.getContextSpecificResponses(context).add(x));
-        }
-
-        private Browser initializeBrowserGridMode(GridSettings gridSettings) {
-            var timeout = Settings.timeout().inMilliseconds().getConnectToRemoteGridTimeout();
-            var gridUrl = gridSettings.getUrl();
-            if (gridUrl.startsWith("env_")) {
-                gridUrl = System.getProperty(gridSettings.getUrl()).replace("env_", "");
-            }
-            try {
-                Gson gson = new Gson();
-                String serializedSettings = URLEncoder.encode(gson.toJson(gridSettings.getArguments().get(0)), "UTF-8");
-                if (gridSettings.getProviderName().equals("grid") || gridSettings.getProviderName().equals("selenoid")) {
-                    var browserType = browserConfiguration.getBrowserTypes();
-                    if (browserType == BrowserTypes.FIREFOX || browserType == BrowserTypes.FIREFOX_HEADLESS || browserType == BrowserTypes.WEBKIT || browserType == BrowserTypes.WEBKIT_HEADLESS) {
-                        throw new NotImplementedException("Playwright supports running in Selenium Grid only Chromium browsers.");
-                    }
-                    RestAssured.baseURI = gridUrl;
-                    Map<String, Object> capabilitiesMap = new HashMap<>();
-                    capabilitiesMap.put("alwaysMatch", gridSettings.getArguments().get(0));
-                    Map<String, Object> body = new HashMap<>();
-                    body.put("capabilities", capabilitiesMap);
-                    var serializedBody = gson.toJson(body);
-                    var response = RestAssured.given()
-                            .contentType(ContentType.JSON)
-                            .body(serializedBody)
-                            .post("/session");
-                    wrappedBrowser().setGridSessionId(response.body().jsonPath().get("value.sessionId"));
-                    var responseBody = response.body();
-                    var responseJson = response.jsonPath();
-                    var cdpUrl = new URI(response.jsonPath().get("value.capabilities['se:cdp']"));
-                    cdpUrl = new URI(cdpUrl.getScheme(), cdpUrl.getUserInfo(), new URI(gridUrl).getHost(), new URI(gridUrl).getPort(), cdpUrl.getPath(), cdpUrl.getQuery(), cdpUrl.getFragment());
-                    return playwright.chromium().connectOverCDP(cdpUrl.toString(), new BrowserType.ConnectOverCDPOptions().setTimeout(timeout));
-                } else if (gridSettings.getProviderName().equals("lambdatest")) {
-                    return playwright.chromium().connect(String.format("%s?capabilities=%s", gridUrl, serializedSettings), new BrowserType.ConnectOptions().setTimeout(timeout));
-                } else if (gridSettings.getProviderName().equals("browserstack")) {
-                    return playwright.chromium().connect(String.format("%s?caps=%s", gridUrl, serializedSettings), new BrowserType.ConnectOptions().setTimeout(timeout));
-                } else {
-                    throw new NotImplementedException("Unsupported grid provider. Supported are: selenium grid, selenoid, lambdatest, and browserstack.");
-                }
-            } catch (Exception e) {
-                DebugInformation.printStackTrace(e);
-                return null;
+        if (device != DeviceName.NOT_SET) {
+            options.setViewportSize(device.getWidth(), device.getHeight())
+                    .setDeviceScaleFactor(device.getScaleFactor())
+                    .setIsMobile(true)
+                    .setHasTouch(true)
+                    .setUserAgent(DeviceName.CHROME_MOBILE_USER_AGENT);
+        } else {
+            int width = configuration.getWidth() > 0 ? configuration.getWidth() : settings.getDefaultBrowserWidth();
+            int height = configuration.getHeight() > 0 ? configuration.getHeight() : settings.getDefaultBrowserHeight();
+            if (width > 0 && height > 0) {
+                options.setViewportSize(width, height);
             }
         }
+        return options;
+    }
 
-        private void changeWindowSize() {
-            try {
-                if (browserConfiguration().getHeight() != 0 && browserConfiguration().getWidth() != 0) {
-                    wrappedBrowser().getCurrentPage().setViewportSize(browserConfiguration().getWidth(), browserConfiguration().getHeight());
-                }
-            } catch (Exception ignored) {}
+    static void applyTimeouts(BrowserContext context, TimeoutSettings timeoutSettings) {
+        if (timeoutSettings == null) {
+            return;
         }
+        var timeouts = timeoutSettings.inMilliseconds();
+        if (timeouts.getElementWaitTimeout() > 0) {
+            context.setDefaultTimeout(timeouts.getElementWaitTimeout());
+        }
+        if (timeouts.getPageLoadTimeout() > 0) {
+            context.setDefaultNavigationTimeout(timeouts.getPageLoadTimeout());
+        }
+    }
 
-        private String getBuildName() {
-            if (!isBuildNameSet) {
-                buildName = System.getProperty("buildName");
-            }
-            if (buildName == null) {
-                InputStream input = ConfigurationService.class.getResourceAsStream("/application.properties");
-                var p = new Properties();
-                try {
-                    p.load(input);
-                } catch (IOException e) {
-                    return null;
-                }
-                if (!isBuildNameSet) {
-                    buildName = p.getProperty("buildName");
-                }
-                if (buildName.equals("{randomNumber}") && !isBuildNameSet) {
-                    buildName = TimestampBuilder.buildUniqueTextByPrefix("LE_");
-                    isBuildNameSet = true;
-                }
-            }
-            return buildName;
-        }
+    private record BrowserSession(WrappedBrowser browser, BrowserConfiguration configuration, LaunchOptions launchOptions,
+                                  boolean retainContext) {
+    }
 
-        public BrowserConfiguration browserConfiguration() {
-            return browserConfiguration;
-        }
-
-        public BrowserConfiguration browserConfiguration(BrowserConfiguration configuration) {
-            browserConfiguration = configuration;
-            return browserConfiguration();
-        }
-
-        public WrappedBrowser wrappedBrowser() {
-            return wrappedBrowser;
-        }
-
-        public WrappedBrowser wrappedBrowser(WrappedBrowser wrappedBrowser) {
-            this.wrappedBrowser = wrappedBrowser;
-            return this.wrappedBrowser;
-        }
-
-        private Browser browser() {
-            return wrappedBrowser().getBrowser();
-        }
-
-        private Browser browser(Browser browser) {
-            wrappedBrowser().setBrowser(browser);
-            return browser();
-        }
-
-        private BrowserContext context() {
-            return wrappedBrowser().getCurrentContext();
-        }
-
-        private BrowserContext context(BrowserContext browserContext) {
-            wrappedBrowser().setCurrentContext(browserContext);
-            return context();
-        }
+    private record LaunchOptions(BrowserTypes type, boolean headless) {
     }
 }

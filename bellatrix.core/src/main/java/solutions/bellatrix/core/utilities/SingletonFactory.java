@@ -13,11 +13,13 @@
 
 package solutions.bellatrix.core.utilities;
 
+import lombok.SneakyThrows;
 import lombok.experimental.UtilityClass;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 // Based on http://neutrofoton.github.io/blog/2013/08/29/generic-singleton-pattern-in-java/
 // Can be used inside App design pattern.
@@ -46,6 +48,27 @@ public class SingletonFactory extends ObjectFactory {
             Log.error("Failed to create instance of the class %s.\nException was:\n%s".formatted(classOf.getName(), e.getMessage()));
             return null;
         }
+    }
+
+    @SneakyThrows
+    public static <T> T getRequiredInstance(Class<T> classOf, Object... initargs) {
+        try {
+            return Objects.requireNonNull(getOrConstruct(classOf, initargs),
+                    () -> "No registered instance of " + classOf.getName());
+        } catch (InvocationTargetException failure) {
+            throw failure.getCause();
+        } catch (ReflectiveOperationException | IllegalArgumentException | IndexOutOfBoundsException failure) {
+            throw new IllegalStateException("Failed to construct " + classOf.getName(), failure);
+        }
+    }
+
+    private static <T> T getOrConstruct(Class<T> classOf, Object[] initargs) throws ReflectiveOperationException {
+        var instances = mapHolder.get();
+        if (!instances.containsKey(classOf)) {
+            T instance = (T) classOf.getConstructors()[0].newInstance(initargs);
+            register(instance);
+        }
+        return (T) instances.get(classOf);
     }
 
     public static <T> void register(T instance) {

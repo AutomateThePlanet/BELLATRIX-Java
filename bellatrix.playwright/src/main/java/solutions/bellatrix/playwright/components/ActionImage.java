@@ -4,7 +4,6 @@ import com.microsoft.playwright.Mouse;
 import com.microsoft.playwright.options.MouseButton;
 import lombok.Getter;
 import lombok.Setter;
-import org.openqa.selenium.InvalidArgumentException;
 import solutions.bellatrix.core.plugins.EventListener;
 import solutions.bellatrix.playwright.components.common.ComponentActionEventArgs;
 import solutions.bellatrix.playwright.findstrategies.ImageBase64FindStrategy;
@@ -27,7 +26,7 @@ public class ActionImage extends WebComponent {
         try {
             findStrategy = (ImageBase64FindStrategy)getFindStrategy();
         } catch (ClassCastException e) {
-            throw new InvalidArgumentException("Invalid image base 64 format");
+            throw new IllegalArgumentException("Invalid image base 64 format");
         }
 
         var encodedImage = findStrategy.getEncodedImage();

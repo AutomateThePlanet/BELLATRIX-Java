@@ -13,14 +13,12 @@
 
 package solutions.bellatrix.playwright.infrastructure.testng;
 
-import plugins.screenshots.ScreenshotPlugin;
 import solutions.bellatrix.core.plugins.testng.BaseTest;
 import solutions.bellatrix.core.utilities.SingletonFactory;
 import solutions.bellatrix.playwright.components.listeners.BddConsoleLogging;
 import solutions.bellatrix.playwright.components.listeners.HighlightElements;
 import solutions.bellatrix.playwright.infrastructure.BrowserLifecyclePlugin;
 import solutions.bellatrix.playwright.infrastructure.LogLifecyclePlugin;
-import solutions.bellatrix.playwright.infrastructure.WebScreenshotPlugin;
 import solutions.bellatrix.playwright.infrastructure.WebVideoPlugin;
 import solutions.bellatrix.playwright.services.App;
 
@@ -32,7 +30,6 @@ public class WebTest extends BaseTest {
     @Override
     protected void configure() {
         addPlugin(BrowserLifecyclePlugin.class);
-        addPluginAs(ScreenshotPlugin.class, WebScreenshotPlugin.class);
         addPlugin(WebVideoPlugin.class);
         addPlugin(LogLifecyclePlugin.class);
         addListener(BddConsoleLogging.class);

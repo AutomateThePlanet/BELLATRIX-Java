@@ -15,19 +15,45 @@ package solutions.bellatrix.playwright.infrastructure;
 
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.ScreenshotType;
+import lombok.SneakyThrows;
 import plugins.screenshots.ScreenshotPlugin;
 import plugins.screenshots.ScreenshotPluginEventArgs;
+import solutions.bellatrix.core.plugins.TestResult;
 import solutions.bellatrix.core.utilities.PathNormalizer;
 import solutions.bellatrix.playwright.utilities.Settings;
 
-import java.io.File;
-import java.nio.file.Paths;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Base64;
 import java.util.UUID;
 
 public class WebScreenshotPlugin extends ScreenshotPlugin {
     public WebScreenshotPlugin() {
-        super(Settings.web().getScreenshotsOnFailEnabled());
+        super(Boolean.TRUE.equals(Settings.web().getScreenshotsOnFailEnabled()));
+    }
+
+    @Override
+    public void postAfterTest(TestResult testResult, Method memberInfo, Throwable failedTestException) {
+        if (testResult == TestResult.FAILURE) {
+            captureFailure(memberInfo);
+        }
+    }
+
+    static void captureFailure(Method memberInfo) {
+        if (!Boolean.TRUE.equals(Settings.web().getScreenshotsOnFailEnabled())) {
+            return;
+        }
+        WrappedBrowser browser = PlaywrightService.wrappedBrowser();
+        if (browser != null && browser.getCurrentPage() != null && !browser.getCurrentPage().isClosed()) {
+            String name = memberInfo.getDeclaringClass().getSimpleName() + "-" + memberInfo.getName();
+            capture(outputFolder(), uniqueFileName(name));
+        }
+    }
+
+    static Path failureTracePath(Method memberInfo) {
+        String name = memberInfo.getDeclaringClass().getSimpleName() + "-" + memberInfo.getName();
+        return Path.of(outputFolder()).toAbsolutePath().normalize().resolve(name + "-" + UUID.randomUUID() + ".trace.zip");
     }
 
     @Override
@@ -40,30 +66,25 @@ public class WebScreenshotPlugin extends ScreenshotPlugin {
 
     @Override
     public String takeScreenshot(String name) {
-        var screenshotSaveDir = getOutputFolder();
-        var filename = getUniqueFileName(name);
-
-        var path = Paths.get(screenshotSaveDir, filename);
-        var screenshot = PlaywrightService.wrappedBrowser().getCurrentPage()
-                .screenshot(new Page.ScreenshotOptions()
-                        .setPath(path)
-                        .setType(ScreenshotType.PNG)
-                );
-
-        var image = Base64.getEncoder().encodeToString(screenshot);
-
-        SCREENSHOT_GENERATED.broadcast(new ScreenshotPluginEventArgs(path.toString(), filename, image));
-        return image;
+        return takeScreenshot(getOutputFolder(), getUniqueFileName(name));
     }
 
     @Override
     public String takeScreenshot(String screenshotSaveDir, String filename) {
-        var path = Paths.get(screenshotSaveDir, filename);
+        return capture(screenshotSaveDir, filename);
+    }
+
+    @SneakyThrows
+    private static String capture(String screenshotSaveDir, String filename) {
+        var directory = Path.of(screenshotSaveDir).toAbsolutePath().normalize();
+        Files.createDirectories(directory);
+        var path = directory.resolve(filename);
         var screenshot = PlaywrightService.wrappedBrowser().getCurrentPage()
                 .screenshot(new Page.ScreenshotOptions()
                         .setPath(path)
-                        .setType(ScreenshotType.PNG)
-                );
+                        .setFullPage(true)
+                        .setTimeout(5_000)
+                        .setType(ScreenshotType.PNG));
 
         var image = Base64.getEncoder().encodeToString(screenshot);
 
@@ -73,19 +94,20 @@ public class WebScreenshotPlugin extends ScreenshotPlugin {
 
     @Override
     protected String getOutputFolder() {
-        String saveLocation = Settings.web().getScreenshotsSaveLocation();
-        saveLocation = PathNormalizer.normalizePath(saveLocation);
-
-        var directory = new File(saveLocation);
-        if (directory.mkdirs()) {
-            return saveLocation;
-        }
-
-        return saveLocation;
+        return outputFolder();
     }
 
     @Override
     protected String getUniqueFileName(String testName) {
-        return testName.concat(UUID.randomUUID().toString());
+        return uniqueFileName(testName);
+    }
+
+    private static String outputFolder() {
+        String saveLocation = Settings.web().getScreenshotsSaveLocation();
+        return PathNormalizer.normalizePath(saveLocation);
+    }
+
+    private static String uniqueFileName(String testName) {
+        return testName + "-" + UUID.randomUUID() + ".png";
     }
 }

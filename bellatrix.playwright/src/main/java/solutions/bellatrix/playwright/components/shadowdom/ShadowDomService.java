@@ -14,6 +14,7 @@
 package solutions.bellatrix.playwright.components.shadowdom;
 
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
 import lombok.SneakyThrows;
 import lombok.experimental.UtilityClass;
 import solutions.bellatrix.core.configuration.ConfigurationService;
@@ -40,6 +41,50 @@ public class ShadowDomService {
 
     public static String getShadowHtml(WebComponent shadowComponent, boolean isShadowRoot) {
         return (String)shadowComponent.evaluate(String.format("(el, [isShadowRoot]) => (%s)(el, isShadowRoot)", getInnerHtmlScript), new Object[] { isShadowRoot });
+    }
+
+    public static void registerSelectors(Playwright playwright) {
+        playwright.selectors().register("shadow", """
+                (() => {
+                    function css(shadowRoot, selector, elements) {
+                        const matches = new Set(shadowRoot.querySelectorAll(selector));
+                        for (const element of shadowRoot.querySelectorAll('*')) {
+                            if (matches.has(element)) elements.push(element);
+                            if (element.shadowRoot) css(element.shadowRoot, selector, elements);
+                        }
+                        return elements;
+                    }
+
+                    function xpath(root, expression) {
+                        const shadow = root.shadowRoot;
+                        const document = root.ownerDocument.implementation.createHTMLDocument('');
+                        for (const child of shadow.childNodes) {
+                            document.body.append(document.importNode(child, true));
+                        }
+                        const originals = shadow.querySelectorAll('*');
+                        const copies = new Map(Array.from(document.body.querySelectorAll('*'),
+                            (element, index) => [element, originals[index]]));
+                        const matches = document.evaluate(expression, document.body, null,
+                            XPathResult.ORDERED_NODE_SNAPSHOT_TYPE);
+                        const elements = [];
+                        for (let index = 0; index < matches.snapshotLength; index++) {
+                            const original = copies.get(matches.snapshotItem(index));
+                            if (original) elements.push(original);
+                        }
+                        return elements;
+                    }
+
+                    function queryAll(root, selector) {
+                        if (!root.shadowRoot) return [];
+                        if (selector === 'host') return [root];
+                        if (selector === 'descendants') return css(root.shadowRoot, '*', []);
+                        if (selector.startsWith('css:')) return css(root.shadowRoot, selector.slice(4), []);
+                        return xpath(root, selector.slice('xpath:'.length));
+                    }
+
+                    return { query: (root, selector) => queryAll(root, selector)[0], queryAll };
+                })()
+                """);
     }
 
     public static <TComponent extends WebComponent, TFindStrategy extends FindStrategy> TComponent createFromShadowRoot(Class<TComponent> componentClass, ShadowRoot parentComponent, TFindStrategy findStrategy) {

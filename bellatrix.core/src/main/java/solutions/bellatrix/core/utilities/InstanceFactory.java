@@ -13,13 +13,29 @@
 
 package solutions.bellatrix.core.utilities;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.ParameterizedType;
+import java.util.Arrays;
+import java.util.Optional;
 
 @SuppressWarnings("unchecked")
 public final class InstanceFactory extends ObjectFactory {
     public static <T> T create(Class<T> classOf) {
-        return tryGetInstance(classOf);
+        T obj = null;
+        try {
+            Optional<Constructor<?>> constructor = Arrays.stream(classOf.getConstructors())
+                    .filter(c -> c.getParameterCount() == 0)
+                    .findFirst();
+            if (constructor.isPresent()) {
+                obj = (T)constructor.get().newInstance();
+            } else {
+                throw new RuntimeException("No parameterless constructor found for type %s.".formatted(classOf.getName()));
+            }
+        } catch (InstantiationException | IllegalAccessException | InvocationTargetException e) {
+            throw new RuntimeException("Failed to create an instance of type %s".formatted(classOf.getName()), e);
+        }
+        return obj;
     }
 
     public static <T> T create(Class<T> classOf, Object... args) {

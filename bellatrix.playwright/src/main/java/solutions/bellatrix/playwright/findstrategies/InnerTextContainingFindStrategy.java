@@ -13,11 +13,8 @@
 
 package solutions.bellatrix.playwright.findstrategies;
 
-import lombok.Getter;
-
-@Getter
 public class InnerTextContainingFindStrategy extends XpathFindStrategy {
     public InnerTextContainingFindStrategy(String text) {
-        super(String.format("//*[contains(text(), '%s')]", text));
+        super("//*[contains(text(), " + literal(text) + ")]");
     }
 }

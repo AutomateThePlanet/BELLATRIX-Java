@@ -14,7 +14,6 @@
 package solutions.bellatrix.playwright.infrastructure.junit;
 
 import org.junit.jupiter.api.extension.ExtendWith;
-import plugins.screenshots.ScreenshotPlugin;
 import solutions.bellatrix.core.plugins.junit.BaseTest;
 import solutions.bellatrix.core.plugins.junit.TestResultWatcher;
 import solutions.bellatrix.core.utilities.SingletonFactory;
@@ -23,7 +22,6 @@ import solutions.bellatrix.playwright.components.listeners.BddToastNotifications
 import solutions.bellatrix.playwright.components.listeners.HighlightElements;
 import solutions.bellatrix.playwright.infrastructure.BrowserLifecyclePlugin;
 import solutions.bellatrix.playwright.infrastructure.LogLifecyclePlugin;
-import solutions.bellatrix.playwright.infrastructure.WebScreenshotPlugin;
 import solutions.bellatrix.playwright.infrastructure.WebVideoPlugin;
 import solutions.bellatrix.playwright.services.App;
 
@@ -36,7 +34,6 @@ public class WebTest extends BaseTest {
     @Override
     protected void configure() {
         addPlugin(BrowserLifecyclePlugin.class);
-        addPluginAs(ScreenshotPlugin.class, WebScreenshotPlugin.class);
         addPlugin(WebVideoPlugin.class);
         addPlugin(LogLifecyclePlugin.class);
         addListener(BddConsoleLogging.class);

@@ -154,6 +154,12 @@ public class BrowserService extends WebService {
         getJavascriptExecutor().executeScript("window.scrollTo(0, document.body.scrollHeight)");
     }
 
+    //ToDo hhristov 11/03/2026 - This method should be deleted once the CMS refactoring is finished
+    public void scrollToShellWindowBottom() {
+        getJavascriptExecutor().executeScript("var c = document.querySelector('.shell__content > div');" +
+                " if (c) c.scrollTop = c.scrollHeight; else window.scrollTo(0, document.body.scrollHeight);");
+    }
+
     public void scrollToTop() {
         getJavascriptExecutor().executeScript("window.scrollTo(0, 0)");
     }
