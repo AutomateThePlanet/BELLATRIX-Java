@@ -2,12 +2,12 @@
   "troubleshootingSettings": {
     "debugInformationEnabled": "true"
   },
-  "desktopSettings": {
+  "iOSSettings": {
     "serviceUrl": "http://127.0.0.1:4722",
     "executionType": "regular",
     "defaultLifeCycle": "restart everytime time",
     "defaultDeviceName": "iPhone 6",
-    "defaultIosVersion": "11.3",
+    "defaultIOSVersion": "11.3",
     "defaultBrowser": "Safari",
     "deviceIdentifier": "4005808588763",
     "defaultAppPath": "${user.home}/TestApp.app.zip",
