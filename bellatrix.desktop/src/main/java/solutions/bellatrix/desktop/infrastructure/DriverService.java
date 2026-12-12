@@ -78,7 +78,7 @@ public class DriverService {
 
         driver.manage().timeouts().implicitlyWait(Duration.ofSeconds(desktopSettings.getTimeoutSettings().getImplicitWaitTimeout()));
         driver.manage().window().maximize();
-        changeWindowSize(driver);
+        changeWindowSize(driver, configuration);
         WRAPPED_DRIVER.set(driver);
 
         return driver;
@@ -132,10 +132,10 @@ public class DriverService {
         }
     }
 
-    private static void changeWindowSize(WebDriver wrappedDriver) {
+    static void changeWindowSize(WebDriver wrappedDriver, AppConfiguration appConfiguration) {
         try {
-            if (getAppConfiguration().getHeight() != 0 && getAppConfiguration().getWidth() != 0) {
-                wrappedDriver.manage().window().setSize(new Dimension(getAppConfiguration().getHeight(), getAppConfiguration().getWidth()));
+            if (appConfiguration.getHeight() != 0 && appConfiguration.getWidth() != 0) {
+                wrappedDriver.manage().window().setSize(new Dimension(appConfiguration.getWidth(), appConfiguration.getHeight()));
             }
         } catch (Exception ignored) {}
     }

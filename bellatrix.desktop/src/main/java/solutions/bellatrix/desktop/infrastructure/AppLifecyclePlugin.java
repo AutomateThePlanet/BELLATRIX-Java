@@ -123,16 +123,16 @@ public class AppLifecyclePlugin extends Plugin {
         return result;
     }
 
-    private AppConfiguration getExecutionAppMethodLevel(Method memberInfo) {
+    AppConfiguration getExecutionAppMethodLevel(Method memberInfo) {
         var executionAppAnnotation = (ExecutionApp)memberInfo.getDeclaredAnnotation(ExecutionApp.class);
         if (executionAppAnnotation == null) {
             return null;
         }
 
-        return new AppConfiguration(executionAppAnnotation.lifecycle(), executionAppAnnotation.appPath());
+        return createAppConfiguration(executionAppAnnotation);
     }
 
-    private AppConfiguration getExecutionAppClassLevel(Class<?> type) {
+    AppConfiguration getExecutionAppClassLevel(Class<?> type) {
         var executionAppAnnotation = (ExecutionApp)type.getDeclaredAnnotation(ExecutionApp.class);
         if (executionAppAnnotation == null) {
             var defaultAppPath = ConfigurationService.get(DesktopSettings.class).getDefaultAppPath();
@@ -142,6 +142,13 @@ public class AppLifecyclePlugin extends Plugin {
             return new AppConfiguration(defaultLifecycle, defaultAppPath);
         }
 
-        return new AppConfiguration(executionAppAnnotation.lifecycle(), executionAppAnnotation.appPath());
+        return createAppConfiguration(executionAppAnnotation);
+    }
+
+    private static AppConfiguration createAppConfiguration(ExecutionApp executionAppAnnotation) {
+        var appConfiguration = new AppConfiguration(executionAppAnnotation.lifecycle(), executionAppAnnotation.appPath());
+        appConfiguration.setWidth(executionAppAnnotation.width());
+        appConfiguration.setHeight(executionAppAnnotation.height());
+        return appConfiguration;
     }
 }
