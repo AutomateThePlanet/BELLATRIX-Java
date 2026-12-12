@@ -39,8 +39,7 @@ public class DriverService {
 
     static {
         DISPOSED = new ThreadLocal<>();
-        CUSTOM_DRIVER_OPTIONS = new ThreadLocal<>();
-        CUSTOM_DRIVER_OPTIONS.set(new HashMap<>());
+        CUSTOM_DRIVER_OPTIONS = ThreadLocal.withInitial(HashMap::new);
         APP_CONFIGURATION = new ThreadLocal<>();
         WRAPPED_DRIVER = new ThreadLocal<>();
         DISPOSED.set(false);
@@ -85,12 +84,7 @@ public class DriverService {
     }
 
     private static WindowsDriver initializeDriverGridMode(GridSettings gridSettings) {
-        var caps = new WindowsOptions();
-        caps.setApp(getAppConfiguration().getAppPath().replace("\\", "/"));
-        caps.setAppWorkingDir(new File(getAppConfiguration().getAppPath()).getParent());
-
-        if (Objects.requireNonNullElse(ConfigurationService.get(DesktopSettings.class).getAllowImageFindStrategies(), false))
-            caps.setCapability("use-plugins", "images");
+        var caps = createGridModeOptions(getAppConfiguration());
 
         WindowsDriver driver = null;
         try {
@@ -104,13 +98,33 @@ public class DriverService {
 
     @SneakyThrows
     private static WindowsDriver initializeDriverRegularMode(String serviceUrl) {
-        var caps = new WindowsOptions();
-        caps.setApp(getAppConfiguration().getAppPath().replace("\\", "/"));
-        caps.setAppWorkingDir(new File(getAppConfiguration().getAppPath()).getParent());
-        addDriverOptions(caps);
+        var caps = createRegularModeOptions(getAppConfiguration());
         var driver = new WindowsDriver(new URL(serviceUrl), caps);
 
         return driver;
+    }
+
+    static WindowsOptions createGridModeOptions(AppConfiguration appConfiguration) {
+        var caps = createAppOptions(appConfiguration);
+
+        if (Objects.requireNonNullElse(ConfigurationService.get(DesktopSettings.class).getAllowImageFindStrategies(), false))
+            caps.setCapability("use-plugins", "images");
+
+        addDriverOptions(caps, appConfiguration);
+        return caps;
+    }
+
+    static WindowsOptions createRegularModeOptions(AppConfiguration appConfiguration) {
+        var caps = createAppOptions(appConfiguration);
+        addDriverOptions(caps, appConfiguration);
+        return caps;
+    }
+
+    private static WindowsOptions createAppOptions(AppConfiguration appConfiguration) {
+        var caps = new WindowsOptions();
+        caps.setApp(appConfiguration.getAppPath().replace("\\", "/"));
+        caps.setAppWorkingDir(new File(appConfiguration.getAppPath()).getParent());
+        return caps;
     }
 
     private static <TOption extends MutableCapabilities> void addGridOptions(TOption options, GridSettings gridSettings) {
@@ -126,10 +140,11 @@ public class DriverService {
         }
     }
 
-    private static <TOption extends MutableCapabilities> void addDriverOptions(TOption chromeOptions) {
-        for (var optionKey : APP_CONFIGURATION.get().appiumOptions.keySet()) {
-            chromeOptions.setCapability(optionKey, APP_CONFIGURATION.get().appiumOptions.get(optionKey));
-        }
+    // Options from the app configuration first, then the ones added with app().addDriverOptions(),
+    // so that a test can override a configured value.
+    private static <TOption extends MutableCapabilities> void addDriverOptions(TOption options, AppConfiguration appConfiguration) {
+        appConfiguration.getAppiumOptions().forEach(options::setCapability);
+        getCustomDriverOptions().forEach(options::setCapability);
     }
 
     static void changeWindowSize(WebDriver wrappedDriver, AppConfiguration appConfiguration) {
@@ -147,7 +162,6 @@ public class DriverService {
 
         if (WRAPPED_DRIVER.get() != null) {
             WRAPPED_DRIVER.get().close();
-            CUSTOM_DRIVER_OPTIONS.get().clear();
         }
 
         DISPOSED.set(true);

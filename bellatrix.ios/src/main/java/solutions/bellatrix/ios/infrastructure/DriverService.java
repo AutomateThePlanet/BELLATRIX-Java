@@ -39,8 +39,7 @@ public class DriverService {
 
     static {
         DISPOSED = new ThreadLocal<>();
-        CUSTOM_DRIVER_OPTIONS = new ThreadLocal<>();
-        CUSTOM_DRIVER_OPTIONS.set(new HashMap<>());
+        CUSTOM_DRIVER_OPTIONS = ThreadLocal.withInitial(HashMap::new);
         APP_CONFIGURATION = new ThreadLocal<>();
         WRAPPED_IOS_DRIVER = new ThreadLocal<>();
         DISPOSED.set(false);
@@ -84,13 +83,7 @@ public class DriverService {
     }
 
     private static IOSDriver initializeDriverGridMode(GridSettings gridSettings) {
-        var caps = new XCUITestOptions();
-        caps.setPlatformName(MobilePlatform.IOS);
-        caps.setAutomationName(AutomationName.IOS_XCUI_TEST);
-        caps.setPlatformVersion(getAppConfiguration().getIosVersion());
-        caps.setDeviceName(getAppConfiguration().getDeviceName());
-        caps.setUdid(ConfigurationService.get(IOSSettings.class).getDeviceIdentifier());
-        caps.setWebviewConnectTimeout(Duration.ofSeconds(ConfigurationService.get(IOSSettings.class).getTimeoutSettings().getWebviewConnectTimeout()));
+        var caps = createGridModeOptions(getAppConfiguration());
 
         try {
             var driver = new IOSDriver(new URL(gridSettings.getUrl()), caps);
@@ -104,24 +97,7 @@ public class DriverService {
 
     @SneakyThrows
     private static IOSDriver initializeDriverRegularMode(String serviceUrl) {
-        var caps = new XCUITestOptions();
-        caps.setPlatformName(MobilePlatform.IOS);
-        caps.setAutomationName(AutomationName.IOS_XCUI_TEST);
-        caps.setPlatformVersion(getAppConfiguration().getIosVersion());
-        caps.setDeviceName(getAppConfiguration().getDeviceName());
-        caps.setUdid(ConfigurationService.get(IOSSettings.class).getDeviceIdentifier());
-        caps.setWebviewConnectTimeout(Duration.ofSeconds(ConfigurationService.get(IOSSettings.class).getTimeoutSettings().getWebviewConnectTimeout()));
-
-        if (getAppConfiguration().getIsMobileWebExecution()) {
-            caps.withBrowserName(ConfigurationService.get(IOSSettings.class).getDefaultBrowser());
-        } else {
-            caps.setApp(getAppConfiguration().getAppPath().replace("\\", "/"));
-        }
-
-        if (Objects.requireNonNullElse(ConfigurationService.get(IOSSettings.class).getAllowImageFindStrategies(), false))
-            caps.setCapability("use-plugins", "images");
-
-        addDriverOptions(caps);
+        var caps = createRegularModeOptions(getAppConfiguration());
         var driver = new IOSDriver(new URL(serviceUrl), caps);
         solutions.bellatrix.web.infrastructure.DriverService.setWrappedDriver(driver);
         return driver;
@@ -140,10 +116,44 @@ public class DriverService {
         }
     }
 
-    private static <TOption extends MutableCapabilities> void addDriverOptions(TOption chromeOptions) {
-        for (var optionKey : APP_CONFIGURATION.get().appiumOptions.keySet()) {
-            chromeOptions.setCapability(optionKey, APP_CONFIGURATION.get().appiumOptions.get(optionKey));
+    static XCUITestOptions createGridModeOptions(AppConfiguration appConfiguration) {
+        var caps = createDeviceOptions(appConfiguration);
+        addDriverOptions(caps, appConfiguration);
+        return caps;
+    }
+
+    static XCUITestOptions createRegularModeOptions(AppConfiguration appConfiguration) {
+        var caps = createDeviceOptions(appConfiguration);
+
+        if (appConfiguration.getIsMobileWebExecution()) {
+            caps.withBrowserName(ConfigurationService.get(IOSSettings.class).getDefaultBrowser());
+        } else {
+            caps.setApp(appConfiguration.getAppPath().replace("\\", "/"));
         }
+
+        if (Objects.requireNonNullElse(ConfigurationService.get(IOSSettings.class).getAllowImageFindStrategies(), false))
+            caps.setCapability("use-plugins", "images");
+
+        addDriverOptions(caps, appConfiguration);
+        return caps;
+    }
+
+    private static XCUITestOptions createDeviceOptions(AppConfiguration appConfiguration) {
+        var caps = new XCUITestOptions();
+        caps.setPlatformName(MobilePlatform.IOS);
+        caps.setAutomationName(AutomationName.IOS_XCUI_TEST);
+        caps.setPlatformVersion(appConfiguration.getIosVersion());
+        caps.setDeviceName(appConfiguration.getDeviceName());
+        caps.setUdid(ConfigurationService.get(IOSSettings.class).getDeviceIdentifier());
+        caps.setWebviewConnectTimeout(Duration.ofSeconds(ConfigurationService.get(IOSSettings.class).getTimeoutSettings().getWebviewConnectTimeout()));
+        return caps;
+    }
+
+    // Options from the app configuration first, then the ones added with app().addDriverOptions(),
+    // so that a test can override a configured value.
+    private static <TOption extends MutableCapabilities> void addDriverOptions(TOption options, AppConfiguration appConfiguration) {
+        appConfiguration.getAppiumOptions().forEach(options::setCapability);
+        getCustomDriverOptions().forEach(options::setCapability);
     }
 
     public static void close() {
