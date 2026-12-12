@@ -200,7 +200,7 @@ public abstract class LayoutComponentValidationsBuilder implements LayoutCompone
     }
 
     public LayoutPreciseValidationBuilder width() {
-        return new LayoutPreciseValidationBuilder(this.getSize().getHeight());
+        return new LayoutPreciseValidationBuilder(this.getSize().getWidth());
     }
 
     private String getLayoutComponentsNames(LayoutComponent[] layoutComponents) {
