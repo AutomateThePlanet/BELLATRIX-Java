@@ -31,7 +31,7 @@ public class XPathFindStrategy extends FindStrategy {
 
     @Override
     public List<WebElement> findAllElements(WindowsDriver driver) {
-        return driver.findElements(By.tagName(getValue()));
+        return driver.findElements(By.xpath(getValue()));
     }
 
     @Override
