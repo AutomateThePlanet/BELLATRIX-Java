@@ -30,6 +30,7 @@ public class AppConfiguration {
 
     public AppConfiguration(boolean isMobileWebExecution) {
         this.isMobileWebExecution = isMobileWebExecution;
+        appiumOptions = new HashMap<>();
     }
 
     public AppConfiguration(Lifecycle lifecycle, String iOSVersion, String deviceName, String appPath) {
