@@ -20,6 +20,7 @@ import solutions.bellatrix.core.utilities.SingletonFactory;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.function.Supplier;
 
 public interface ComponentText extends Component {
     String getText();
@@ -27,8 +28,8 @@ public interface ComponentText extends Component {
     @SneakyThrows
     default void validateTextIs(String value) {
         try {
-            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeIs", AndroidComponent.class, String.class, String.class, String.class);
-            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, getText(), value, "text");
+            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeIs", AndroidComponent.class, Supplier.class, String.class, String.class);
+            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, (Supplier<String>)this::getText, value, "text");
         } catch (InvocationTargetException e) {
             throw e.getCause();
         }
@@ -37,8 +38,8 @@ public interface ComponentText extends Component {
     @SneakyThrows
     default void validateTextContains(String value) {
         try {
-            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeContains", AndroidComponent.class, String.class, String.class, String.class);
-            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, getText(), value, "text");
+            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeContains", AndroidComponent.class, Supplier.class, String.class, String.class);
+            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, (Supplier<String>)this::getText, value, "text");
         } catch (InvocationTargetException e) {
             throw e.getCause();
         }
@@ -47,8 +48,8 @@ public interface ComponentText extends Component {
     @SneakyThrows
     default void validateTextNotContains(String value) {
         try {
-            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeNotContains", AndroidComponent.class, String.class, String.class, String.class);
-            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, getText(), value, "text");
+            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeNotContains", AndroidComponent.class, Supplier.class, String.class, String.class);
+            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, (Supplier<String>)this::getText, value, "text");
         } catch (
                 InvocationTargetException e) {
             throw e.getCause();

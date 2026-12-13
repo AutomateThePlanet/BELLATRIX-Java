@@ -20,6 +20,7 @@ import solutions.bellatrix.desktop.validations.ComponentValidator;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.function.BooleanSupplier;
 
 public interface ComponentDisabled extends Component {
     boolean isDisabled();
@@ -27,8 +28,8 @@ public interface ComponentDisabled extends Component {
     @SneakyThrows
     default void validateIsDisabled() {
         try {
-            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", DesktopComponent.class, boolean.class, String.class);
-            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (DesktopComponent)this, isDisabled(), "disabled");
+            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", DesktopComponent.class, BooleanSupplier.class, String.class);
+            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (DesktopComponent)this, (BooleanSupplier)this::isDisabled, "disabled");
         } catch (InvocationTargetException e) {
             throw e.getCause();
         }
@@ -37,8 +38,8 @@ public interface ComponentDisabled extends Component {
     @SneakyThrows
     default void validateNotDisabled() {
         try {
-            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeFalse", DesktopComponent.class, boolean.class, String.class);
-            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (DesktopComponent)this, isDisabled(), "disabled");
+            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeFalse", DesktopComponent.class, BooleanSupplier.class, String.class);
+            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (DesktopComponent)this, (BooleanSupplier)this::isDisabled, "disabled");
         } catch (InvocationTargetException e) {
             throw e.getCause();
         }

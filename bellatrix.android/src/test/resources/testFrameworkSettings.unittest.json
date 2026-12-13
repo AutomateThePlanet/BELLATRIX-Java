@@ -1,0 +1,11 @@
+{
+  "androidSettings": {
+    "serviceUrl": "http://127.0.0.1:4723",
+    "executionType": "regular",
+    "defaultLifeCycle": "restart every time",
+    "timeoutSettings": {
+      "validationsTimeout": 2,
+      "sleepInterval": 0
+    }
+  }
+}

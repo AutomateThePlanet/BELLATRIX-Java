@@ -4,6 +4,10 @@
     "executionType": "regular",
     "defaultLifeCycle": "restart every time",
     "defaultAppPath": "C:/Apps/Calculator.exe",
-    "allowImageFindStrategies": false
+    "allowImageFindStrategies": false,
+    "timeoutSettings": {
+      "validationsTimeout": 2,
+      "sleepInterval": 0
+    }
   }
 }

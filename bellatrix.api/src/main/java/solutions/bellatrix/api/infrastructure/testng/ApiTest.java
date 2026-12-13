@@ -39,13 +39,23 @@ public class ApiTest extends BaseTest {
         var config = RestAssuredConfig.config().logConfig(logConfig);
 
         var requestSpecBuilder = new RequestSpecBuilder()
-                .setBaseUri(getBaseUri())
-                .setBasePath(getBasePath())
                 .setContentType(ContentType.JSON)
                 .setRelaxedHTTPSValidation()
                 .setConfig(config);
 
+        // Base URI and path are optional, as in the JUnit ApiTest: tests that call different APIs pass full URLs.
+        var baseUri = getBaseUri();
+        if (baseUri != null && !baseUri.isBlank()) {
+            requestSpecBuilder.setBaseUri(baseUri);
+        }
+
+        var basePath = getBasePath();
+        if (basePath != null && !basePath.isBlank()) {
+            requestSpecBuilder.setBasePath(basePath);
+        }
+
         initializeDefaultHeaders(requestSpecBuilder);
+        requestSpecification = requestSpecBuilder.build();
     }
 
     private void initializeDefaultHeaders(RequestSpecBuilder requestSpecBuilder) {

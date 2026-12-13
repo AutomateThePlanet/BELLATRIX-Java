@@ -84,7 +84,7 @@ public class DriverService {
     }
 
     private static WindowsDriver initializeDriverGridMode(GridSettings gridSettings) {
-        var caps = createGridModeOptions(getAppConfiguration());
+        var caps = createGridModeOptions(getAppConfiguration(), gridSettings);
 
         WindowsDriver driver = null;
         try {
@@ -104,12 +104,13 @@ public class DriverService {
         return driver;
     }
 
-    static WindowsOptions createGridModeOptions(AppConfiguration appConfiguration) {
+    static WindowsOptions createGridModeOptions(AppConfiguration appConfiguration, GridSettings gridSettings) {
         var caps = createAppOptions(appConfiguration);
 
         if (Objects.requireNonNullElse(ConfigurationService.get(DesktopSettings.class).getAllowImageFindStrategies(), false))
             caps.setCapability("use-plugins", "images");
 
+        addGridOptions(caps, gridSettings);
         addDriverOptions(caps, appConfiguration);
         return caps;
     }
@@ -128,6 +129,10 @@ public class DriverService {
     }
 
     private static <TOption extends MutableCapabilities> void addGridOptions(TOption options, GridSettings gridSettings) {
+        if (gridSettings.getArguments() == null) {
+            return;
+        }
+
         for (var entry : gridSettings.getArguments()) {
             for (var c : entry.entrySet()) {
                 if (c.getKey().startsWith("env_")) {

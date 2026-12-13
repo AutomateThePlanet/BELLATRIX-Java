@@ -10,7 +10,9 @@
     "defaultAppPath": "/Users/test/TestApp.app.zip",
     "allowImageFindStrategies": false,
     "timeoutSettings": {
-      "webviewConnectTimeout": 60
+      "webviewConnectTimeout": 60,
+      "validationsTimeout": 2,
+      "sleepInterval": 0
     }
   }
 }

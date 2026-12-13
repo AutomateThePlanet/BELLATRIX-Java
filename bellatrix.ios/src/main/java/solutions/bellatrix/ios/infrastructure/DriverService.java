@@ -83,7 +83,7 @@ public class DriverService {
     }
 
     private static IOSDriver initializeDriverGridMode(GridSettings gridSettings) {
-        var caps = createGridModeOptions(getAppConfiguration());
+        var caps = createGridModeOptions(getAppConfiguration(), gridSettings);
 
         try {
             var driver = new IOSDriver(new URL(gridSettings.getUrl()), caps);
@@ -104,6 +104,10 @@ public class DriverService {
     }
 
     private static <TOption extends MutableCapabilities> void addGridOptions(TOption options, GridSettings gridSettings) {
+        if (gridSettings.getArguments() == null) {
+            return;
+        }
+
         for (var entry : gridSettings.getArguments()) {
             for (var c : entry.entrySet()) {
                 if (c.getKey().startsWith("env_")) {
@@ -116,8 +120,9 @@ public class DriverService {
         }
     }
 
-    static XCUITestOptions createGridModeOptions(AppConfiguration appConfiguration) {
+    static XCUITestOptions createGridModeOptions(AppConfiguration appConfiguration, GridSettings gridSettings) {
         var caps = createDeviceOptions(appConfiguration);
+        addGridOptions(caps, gridSettings);
         addDriverOptions(caps, appConfiguration);
         return caps;
     }

@@ -16,6 +16,7 @@ package solutions.bellatrix.ios.infrastructure;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import solutions.bellatrix.ios.configuration.GridSettings;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -40,7 +41,7 @@ public class CustomDriverOptionsTests {
     public void customDriverOptionsReachGridModeCapabilities() {
         DriverService.addDriverOptions("autoAcceptAlerts", "true");
 
-        var caps = DriverService.createGridModeOptions(appConfiguration);
+        var caps = DriverService.createGridModeOptions(appConfiguration, new GridSettings());
 
         Assertions.assertEquals("true", caps.getCapability("autoAcceptAlerts"));
     }

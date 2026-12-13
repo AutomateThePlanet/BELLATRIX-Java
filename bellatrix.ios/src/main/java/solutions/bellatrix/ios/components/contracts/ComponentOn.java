@@ -20,6 +20,7 @@ import solutions.bellatrix.ios.validations.ComponentValidator;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.function.BooleanSupplier;
 
 public interface ComponentOn extends Component {
     boolean isOn();
@@ -27,8 +28,8 @@ public interface ComponentOn extends Component {
     @SneakyThrows
     default void validateIsOn() {
         try {
-            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", IOSComponent.class, boolean.class, String.class);
-            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (IOSComponent)this, isOn(), "on");
+            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", IOSComponent.class, BooleanSupplier.class, String.class);
+            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (IOSComponent)this, (BooleanSupplier)this::isOn, "on");
         } catch (InvocationTargetException e) {
             throw e.getCause();
         }
@@ -37,8 +38,8 @@ public interface ComponentOn extends Component {
     @SneakyThrows
     default void validateIsOff() {
         try {
-            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", IOSComponent.class, boolean.class, String.class);
-            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (IOSComponent)this, !isOn(), "off");
+            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", IOSComponent.class, BooleanSupplier.class, String.class);
+            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (IOSComponent)this, (BooleanSupplier)() -> !isOn(), "off");
         } catch (
                 InvocationTargetException e) {
             throw e.getCause();
