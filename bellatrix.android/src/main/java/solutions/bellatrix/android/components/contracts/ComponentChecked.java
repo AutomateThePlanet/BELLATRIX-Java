@@ -20,6 +20,7 @@ import solutions.bellatrix.core.utilities.SingletonFactory;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.function.BooleanSupplier;
 
 public interface ComponentChecked extends Component {
     boolean isChecked();
@@ -27,8 +28,8 @@ public interface ComponentChecked extends Component {
     @SneakyThrows
     default void validateIsChecked() {
         try {
-            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", AndroidComponent.class, boolean.class, String.class);
-            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, isChecked(), "checked");
+            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", AndroidComponent.class, BooleanSupplier.class, String.class);
+            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, (BooleanSupplier)this::isChecked, "checked");
         } catch (InvocationTargetException e) {
             throw e.getCause();
         }
@@ -37,8 +38,8 @@ public interface ComponentChecked extends Component {
     @SneakyThrows
     default void validateIsUnchecked() {
         try {
-            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", AndroidComponent.class, boolean.class, String.class);
-            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, !isChecked(), "unchecked");
+            Method method = ComponentValidator.class.getDeclaredMethod("defaultValidateAttributeTrue", AndroidComponent.class, BooleanSupplier.class, String.class);
+            method.invoke(SingletonFactory.getInstance(ComponentValidator.class), (AndroidComponent)this, (BooleanSupplier)() -> !isChecked(), "unchecked");
         } catch (
                 InvocationTargetException e) {
             throw e.getCause();
