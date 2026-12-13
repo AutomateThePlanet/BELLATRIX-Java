@@ -44,8 +44,7 @@ public class DriverService {
 
     static {
         DISPOSED = new ThreadLocal<>();
-        CUSTOM_DRIVER_OPTIONS = new ThreadLocal<>();
-        CUSTOM_DRIVER_OPTIONS.set(new HashMap<>());
+        CUSTOM_DRIVER_OPTIONS = ThreadLocal.withInitial(HashMap::new);
         APP_CONFIGURATION = new ThreadLocal<>();
         WRAPPED_ANDROID_DRIVER = new ThreadLocal<>();
         DISPOSED.set(false);
@@ -125,6 +124,10 @@ public class DriverService {
         if (Objects.requireNonNullElse(ConfigurationService.get(AndroidSettings.class).getAllowImageFindStrategies(), false))
             caps.setCapability("use-plugins", "images");
 
+        // As in regular mode: the configured options, then the ones added with app().addDriverOptions(), last,
+        // so that a test can override a configured value.
+        appConfiguration.appiumOptions.forEach(caps::setCapability);
+        addCustomDriverOptions(caps);
         return caps;
     }
 
