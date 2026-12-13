@@ -13,16 +13,30 @@
 
 package solutions.bellatrix.desktop.infrastructure;
 
+import solutions.bellatrix.desktop.configuration.DesktopSettings;
 import solutions.bellatrix.core.configuration.ConfigurationService;
 import solutions.bellatrix.core.plugins.Plugin;
 import solutions.bellatrix.core.utilities.FileDownloader;
-import solutions.bellatrix.desktop.configuration.DesktopSettings;
+import solutions.bellatrix.core.utilities.Log;
 
+import java.util.List;
+import java.util.function.UnaryOperator;
+
+// Downloads the demo apps to the user's home folder (${user.home} in defaultAppPath) when downloadDemoApps is true.
 public class DownloadDemoAppsPlugin extends Plugin {
-    private static final ThreadLocal<Boolean> ARE_DEMO_APPS_DOWNLOADED;
+    static final List<String> DEMO_APP_URLS = List.of(
+            "https://github.com/AutomateThePlanet/BELLATRIX/releases/download/1.1/WPFSampleApp.exe",
+            "https://github.com/AutomateThePlanet/BELLATRIX/releases/download/1.1/WindowsFormsSampleApp.exe");
+    static final ThreadLocal<Boolean> ARE_DEMO_APPS_DOWNLOADED = ThreadLocal.withInitial(() -> false);
 
-    static {
-        ARE_DEMO_APPS_DOWNLOADED = new ThreadLocal<>();
+    private final UnaryOperator<String> downloader;
+
+    public DownloadDemoAppsPlugin() {
+        this(FileDownloader::downloadToUsersFolder);
+    }
+
+    DownloadDemoAppsPlugin(UnaryOperator<String> downloader) {
+        this.downloader = downloader;
     }
 
     @Override
@@ -30,10 +44,21 @@ public class DownloadDemoAppsPlugin extends Plugin {
         super.preBeforeClass(type);
         if (ARE_DEMO_APPS_DOWNLOADED.get())
             return;
+
         var shouldDownloadDemoApps = ConfigurationService.get(DesktopSettings.class).getDownloadDemoApps();
-        if (shouldDownloadDemoApps) {
-            FileDownloader.downloadToUsersFolder("https://github.com/AutomateThePlanet/BELLATRIX/releases/download/1.1/WPFSampleApp.exe");
-            FileDownloader.downloadToUsersFolder("https://github.com/AutomateThePlanet/BELLATRIX/releases/download/1.1/WindowsFormsSampleApp.exe");
+        if (!Boolean.TRUE.equals(shouldDownloadDemoApps))
+            return;
+
+        try {
+            for (var url : DEMO_APP_URLS) {
+                var path = downloader.apply(url);
+                Log.info("Demo app available at %s", path);
+            }
+
+            ARE_DEMO_APPS_DOWNLOADED.set(true);
+        } catch (Exception e) {
+            // Logged rather than thrown: a failed download must not stop the other plugins; it is retried for the next test class.
+            Log.error("Failed to download the demo apps to %s: %s", System.getProperty("user.home"), e);
         }
     }
 }

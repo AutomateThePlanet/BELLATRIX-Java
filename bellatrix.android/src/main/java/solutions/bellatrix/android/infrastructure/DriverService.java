@@ -44,8 +44,7 @@ public class DriverService {
 
     static {
         DISPOSED = new ThreadLocal<>();
-        CUSTOM_DRIVER_OPTIONS = new ThreadLocal<>();
-        CUSTOM_DRIVER_OPTIONS.set(new HashMap<>());
+        CUSTOM_DRIVER_OPTIONS = ThreadLocal.withInitial(HashMap::new);
         APP_CONFIGURATION = new ThreadLocal<>();
         WRAPPED_ANDROID_DRIVER = new ThreadLocal<>();
         DISPOSED.set(false);
@@ -89,27 +88,7 @@ public class DriverService {
     }
 
     private static AndroidDriver initializeDriverGridMode(GridSettings gridSettings, String testName) {
-        var caps = new UiAutomator2Options();
-        caps.setPlatformName(MobilePlatform.ANDROID);
-        caps.setAutomationName(AutomationName.ANDROID_UIAUTOMATOR2);
-        caps.setPlatformVersion(getAppConfiguration().getAndroidVersion());
-        caps.setDeviceName(getAppConfiguration().getDeviceName());
-
-        if (getAppConfiguration().getIsMobileWebExecution()) {
-            caps.withBrowserName(ConfigurationService.get(AndroidSettings.class).getDefaultBrowser());
-        } else {
-            caps.setApp(getAppConfiguration().getAppPath().replace("\\", "/"));
-            caps.setAppPackage(getAppConfiguration().getAppPackage());
-            caps.setAppActivity(getAppConfiguration().getAppActivity());
-        }
-
-        var options = new HashMap<String, Object>();
-        addGridOptions(options, gridSettings);
-        options.put("name", testName);
-        caps.setCapability(gridSettings.getOptionsName(), options);
-
-        if (Objects.requireNonNullElse(ConfigurationService.get(AndroidSettings.class).getAllowImageFindStrategies(), false))
-            caps.setCapability("use-plugins", "images");
+        var caps = createGridModeOptions(getAppConfiguration(), gridSettings, testName);
 
         AndroidDriver driver = null;
         try {
@@ -120,6 +99,36 @@ public class DriverService {
         }
 
         return driver;
+    }
+
+    static UiAutomator2Options createGridModeOptions(AppConfiguration appConfiguration, GridSettings gridSettings, String testName) {
+        var caps = new UiAutomator2Options();
+        caps.setPlatformName(MobilePlatform.ANDROID);
+        caps.setAutomationName(AutomationName.ANDROID_UIAUTOMATOR2);
+        caps.setPlatformVersion(appConfiguration.getAndroidVersion());
+        caps.setDeviceName(appConfiguration.getDeviceName());
+
+        if (appConfiguration.getIsMobileWebExecution()) {
+            caps.withBrowserName(ConfigurationService.get(AndroidSettings.class).getDefaultBrowser());
+        } else {
+            caps.setApp(appConfiguration.getAppPath().replace("\\", "/"));
+            caps.setAppPackage(appConfiguration.getAppPackage());
+            caps.setAppActivity(appConfiguration.getAppActivity());
+        }
+
+        var options = new HashMap<String, Object>();
+        addGridOptions(options, gridSettings);
+        options.put("name", testName);
+        caps.setCapability(gridSettings.getOptionsName(), options);
+
+        if (Objects.requireNonNullElse(ConfigurationService.get(AndroidSettings.class).getAllowImageFindStrategies(), false))
+            caps.setCapability("use-plugins", "images");
+
+        // As in regular mode: the configured options, then the ones added with app().addDriverOptions(), last,
+        // so that a test can override a configured value.
+        appConfiguration.appiumOptions.forEach(caps::setCapability);
+        addCustomDriverOptions(caps);
+        return caps;
     }
 
     @SneakyThrows
@@ -193,7 +202,13 @@ public class DriverService {
         }
 
         if (buildName == null) {
+            // No buildName system property or application.properties entry: return null, so the caller
+            // falls back to the "build" value from the grid arguments.
             InputStream input = ConfigurationService.class.getResourceAsStream("/application.properties");
+            if (input == null) {
+                return null;
+            }
+
             var p = new Properties();
             try {
                 p.load(input);
@@ -205,7 +220,7 @@ public class DriverService {
                 buildName = p.getProperty("buildName");
             }
 
-            if (buildName.equals("{randomNumber}") && !isBuildNameSet) {
+            if ("{randomNumber}".equals(buildName) && !isBuildNameSet) {
                 buildName = TimestampBuilder.buildUniqueTextByPrefix("LE_");
                 isBuildNameSet = true;
             }

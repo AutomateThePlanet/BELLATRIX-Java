@@ -11,6 +11,7 @@
     "defaultBrowser": "Safari",
     "deviceIdentifier": "4005808588763",
     "defaultAppPath": "${user.home}/TestApp.app.zip",
+    "downloadDemoApps": true,
     "artificialDelayBeforeAction": "0",
     "automaticallyScrollToVisible": "false",
     "waitUntilReadyOnElementFound": "false",

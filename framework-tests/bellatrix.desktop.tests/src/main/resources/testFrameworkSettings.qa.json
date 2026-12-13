@@ -7,6 +7,7 @@
     "executionType": "regular",
     "defaultLifeCycle": "restart everytime time",
     "defaultAppPath": "${user.home}/WPFSampleApp.exe",
+    "downloadDemoApps": true,
     "artificialDelayBeforeAction": "0",
     "automaticallyScrollToVisible": "false",
     "waitUntilReadyOnElementFound": "false",

@@ -103,25 +103,35 @@ public class DriverService {
         return driver;
     }
 
+    // As on Android, the grid arguments go in one map under optionsName (for example "bstack:options").
+    // Without an optionsName they are set as top-level capabilities, as before.
     private static <TOption extends MutableCapabilities> void addGridOptions(TOption options, GridSettings gridSettings) {
         if (gridSettings.getArguments() == null) {
             return;
         }
 
+        var gridOptions = new HashMap<String, Object>();
         for (var entry : gridSettings.getArguments()) {
             for (var c : entry.entrySet()) {
                 if (c.getKey().startsWith("env_")) {
                     var envValue = System.getProperty(c.getKey().replace("env_", ""));
-                    options.setCapability(c.getKey(), envValue);
+                    gridOptions.put(c.getKey(), envValue);
                 } else {
-                    options.setCapability(c.getKey(), c.getValue());
+                    gridOptions.put(c.getKey(), c.getValue());
                 }
             }
+        }
+
+        if (gridSettings.getOptionsName() == null) {
+            gridOptions.forEach(options::setCapability);
+        } else {
+            options.setCapability(gridSettings.getOptionsName(), gridOptions);
         }
     }
 
     static XCUITestOptions createGridModeOptions(AppConfiguration appConfiguration, GridSettings gridSettings) {
         var caps = createDeviceOptions(appConfiguration);
+        addAppOrBrowser(caps, appConfiguration);
         addGridOptions(caps, gridSettings);
         addDriverOptions(caps, appConfiguration);
         return caps;
@@ -129,18 +139,21 @@ public class DriverService {
 
     static XCUITestOptions createRegularModeOptions(AppConfiguration appConfiguration) {
         var caps = createDeviceOptions(appConfiguration);
-
-        if (appConfiguration.getIsMobileWebExecution()) {
-            caps.withBrowserName(ConfigurationService.get(IOSSettings.class).getDefaultBrowser());
-        } else {
-            caps.setApp(appConfiguration.getAppPath().replace("\\", "/"));
-        }
+        addAppOrBrowser(caps, appConfiguration);
 
         if (Objects.requireNonNullElse(ConfigurationService.get(IOSSettings.class).getAllowImageFindStrategies(), false))
             caps.setCapability("use-plugins", "images");
 
         addDriverOptions(caps, appConfiguration);
         return caps;
+    }
+
+    private static void addAppOrBrowser(XCUITestOptions caps, AppConfiguration appConfiguration) {
+        if (appConfiguration.getIsMobileWebExecution()) {
+            caps.withBrowserName(ConfigurationService.get(IOSSettings.class).getDefaultBrowser());
+        } else {
+            caps.setApp(appConfiguration.getAppPath().replace("\\", "/"));
+        }
     }
 
     private static XCUITestOptions createDeviceOptions(AppConfiguration appConfiguration) {

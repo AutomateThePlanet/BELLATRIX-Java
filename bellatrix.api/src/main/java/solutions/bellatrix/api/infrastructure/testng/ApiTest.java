@@ -25,6 +25,9 @@ import solutions.bellatrix.api.services.App;
 import solutions.bellatrix.core.configuration.ConfigurationService;
 import solutions.bellatrix.core.plugins.testng.BaseTest;
 
+import java.util.HashMap;
+import java.util.List;
+
 public class ApiTest extends BaseTest {
 
     protected RequestSpecification requestSpecification;
@@ -60,7 +63,20 @@ public class ApiTest extends BaseTest {
 
     private void initializeDefaultHeaders(RequestSpecBuilder requestSpecBuilder) {
         var settings = ConfigurationService.get(ApiSettings.class);
-        for (var entry : settings.getHeaders()) {
+        addDefaultHeaders(requestSpecBuilder, settings.getHeaders());
+    }
+
+    // The headers section of apiSettings is optional.
+    static void addDefaultHeaders(RequestSpecBuilder requestSpecBuilder, List<HashMap<String, String>> headers) {
+        if (headers == null) {
+            return;
+        }
+
+        for (var entry : headers) {
+            if (entry == null) {
+                continue;
+            }
+
             for (var c : entry.entrySet()) {
                 requestSpecBuilder.addHeader(c.getKey(), c.getValue());
             }
