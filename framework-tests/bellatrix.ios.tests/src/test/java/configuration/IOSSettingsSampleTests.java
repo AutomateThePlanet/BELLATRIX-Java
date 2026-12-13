@@ -40,5 +40,7 @@ public class IOSSettingsSampleTests {
         Assertions.assertEquals("http://127.0.0.1:4722", settings.getServiceUrl());
         Assertions.assertEquals("11.3", settings.getDefaultIOSVersion());
         Assertions.assertEquals("iPhone 6", settings.getDefaultDeviceName());
+        Assertions.assertEquals(Boolean.TRUE, settings.getDownloadDemoApps(), "the sample settings should download the demo apps");
+        Assertions.assertEquals("${user.home}/TestApp.app.zip", settings.getDefaultAppPath(), "the sample app path should match where DownloadDemoAppsPlugin downloads");
     }
 }

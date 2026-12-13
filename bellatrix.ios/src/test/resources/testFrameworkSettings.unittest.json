@@ -1,4 +1,7 @@
 {
+  "troubleshootingSettings": {
+    "debugInformationEnabled": "false"
+  },
   "iOSSettings": {
     "serviceUrl": "http://127.0.0.1:4723",
     "executionType": "regular",

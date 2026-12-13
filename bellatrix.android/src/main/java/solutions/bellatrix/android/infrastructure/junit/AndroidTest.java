@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import plugins.screenshots.ScreenshotPlugin;
 import solutions.bellatrix.android.components.listeners.BddLogging;
 import solutions.bellatrix.android.infrastructure.AppLifecyclePlugin;
+import solutions.bellatrix.android.infrastructure.DownloadDemoAppsPlugin;
 import solutions.bellatrix.android.infrastructure.MobileScreenshotPlugin;
 import solutions.bellatrix.android.infrastructure.MobileVideoPlugin;
 import solutions.bellatrix.android.services.App;
@@ -32,10 +33,11 @@ public class AndroidTest extends BaseTest {
 
     @Override
     protected void configure() {
+        // First, so the demo apps are on disk before AppLifecyclePlugin starts the app.
+        addPlugin(DownloadDemoAppsPlugin.class);
         addPlugin(AppLifecyclePlugin.class);
         addPluginAs(ScreenshotPlugin.class, MobileScreenshotPlugin.class);
         addPlugin(MobileVideoPlugin.class);
-        //addPlugin(DownloadDemoAppsPlugin.class);
         addListener(BddLogging.class);
     }
 }
