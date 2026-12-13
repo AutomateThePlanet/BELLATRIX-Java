@@ -2,6 +2,7 @@
   "iOSSettings": {
     "serviceUrl": "http://127.0.0.1:4723",
     "executionType": "regular",
+    "downloadDemoApps": true,
     "defaultLifeCycle": "restart every time",
     "defaultDeviceName": "iPhone 15",
     "defaultIOSVersion": "17.0",
