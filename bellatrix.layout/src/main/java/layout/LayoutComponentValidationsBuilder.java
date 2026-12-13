@@ -15,6 +15,7 @@ package layout;
 
 import java.util.Arrays;
 import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
 
 public abstract class LayoutComponentValidationsBuilder implements LayoutComponent {
@@ -82,117 +83,121 @@ public abstract class LayoutComponentValidationsBuilder implements LayoutCompone
     }
 
     public FinishValidationBuilder alignedVerticallyAll(LayoutComponent... layoutComponents) {
-        Integer baseLineRightY = (int)(this.getLocation().getX() + this.getSize().getWidth() / 2);
-        Integer baseLineLeftY = (int)this.getLocation().getX();
+        double baseLineRightX = rightEdge(this);
+        double baseLineLeftX = leftEdge(this);
         var comparingComponentsNames = getLayoutComponentsNames(layoutComponents);
-        Predicate combinedPredicate = (s) -> true;
-        Arrays.stream(layoutComponents).forEach(c -> {
-            var rightX = c.getLocation().getX() + c.getSize().getWidth() / 2;
-            var leftX = c.getLocation().getX();
-            combinedPredicate.and((r) -> baseLineRightY.equals(rightX)).and((r) -> baseLineLeftY.equals(leftX));
-        });
+        Predicate combinedPredicate = allAligned(layoutComponents, LayoutComponentValidationsBuilder::rightEdge, baseLineRightX)
+                .and(allAligned(layoutComponents, LayoutComponentValidationsBuilder::leftEdge, baseLineLeftX));
 
         return new FinishValidationBuilder(combinedPredicate,
-                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineRightY, LayoutOptions.ALIGNED_VERTICALLY_RIGHT) +
-                        buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineLeftY, LayoutOptions.ALIGNED_VERTICALLY_LEFT),
-                () -> buildFailedAlignValidationMessage(comparingComponentsNames, baseLineRightY, LayoutOptions.ALIGNED_VERTICALLY_RIGHT) +
-                        buildFailedAlignValidationMessage(comparingComponentsNames, baseLineLeftY, LayoutOptions.ALIGNED_VERTICALLY_LEFT));
+                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineRightX, LayoutOptions.ALIGNED_VERTICALLY_RIGHT) +
+                        buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineLeftX, LayoutOptions.ALIGNED_VERTICALLY_LEFT),
+                () -> buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineRightX, LayoutOptions.ALIGNED_VERTICALLY_RIGHT) +
+                        buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineLeftX, LayoutOptions.ALIGNED_VERTICALLY_LEFT));
     }
 
     public FinishValidationBuilder alignedVerticallyCentered(LayoutComponent... layoutComponents) {
-        Integer baseLineRightY = (int)(this.getLocation().getX() + this.getSize().getWidth() / 2);
+        double baseLineCenterX = verticalCenter(this);
         var comparingComponentsNames = getLayoutComponentsNames(layoutComponents);
-        Predicate combinedPredicate = (s) -> true;
-        Arrays.stream(layoutComponents).forEach(c -> {
-            var rightX = c.getLocation().getX() + c.getSize().getWidth() / 2;
-            combinedPredicate.and((r) -> baseLineRightY.equals(rightX));
-        });
+        Predicate combinedPredicate = allAligned(layoutComponents, LayoutComponentValidationsBuilder::verticalCenter, baseLineCenterX);
 
         return new FinishValidationBuilder(combinedPredicate,
-                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineRightY, LayoutOptions.ALIGNED_VERTICALLY_CENTERED),
-                () -> buildFailedAlignValidationMessage(comparingComponentsNames, baseLineRightY, LayoutOptions.ALIGNED_VERTICALLY_CENTERED));
+                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineCenterX, LayoutOptions.ALIGNED_VERTICALLY_CENTERED),
+                () -> buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineCenterX, LayoutOptions.ALIGNED_VERTICALLY_CENTERED));
     }
 
     public FinishValidationBuilder alignedVerticallyRight(LayoutComponent... layoutComponents) {
-        Integer baseLineRightY = (int)(this.getLocation().getX() + this.getSize().getWidth());
+        double baseLineRightX = rightEdge(this);
         var comparingComponentsNames = getLayoutComponentsNames(layoutComponents);
-        Predicate combinedPredicate = (s) -> true;
-        Arrays.stream(layoutComponents).forEach(c -> {
-            var rightX = c.getLocation().getX() + c.getSize().getWidth();
-            combinedPredicate.and((r) -> baseLineRightY.equals(rightX));
-        });
+        Predicate combinedPredicate = allAligned(layoutComponents, LayoutComponentValidationsBuilder::rightEdge, baseLineRightX);
 
         return new FinishValidationBuilder(combinedPredicate,
-                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineRightY, LayoutOptions.ALIGNED_VERTICALLY_RIGHT),
-                () -> buildFailedAlignValidationMessage(comparingComponentsNames, baseLineRightY, LayoutOptions.ALIGNED_VERTICALLY_RIGHT));
+                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineRightX, LayoutOptions.ALIGNED_VERTICALLY_RIGHT),
+                () -> buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineRightX, LayoutOptions.ALIGNED_VERTICALLY_RIGHT));
     }
 
     public FinishValidationBuilder alignedVerticallyLeft(LayoutComponent... layoutComponents) {
-        Integer baseLineLeftY = (int)this.getLocation().getX();
+        double baseLineLeftX = leftEdge(this);
         var comparingComponentsNames = getLayoutComponentsNames(layoutComponents);
-        Predicate combinedPredicate = (s) -> true;
-        Arrays.stream(layoutComponents).forEach(c -> combinedPredicate.and((r) -> baseLineLeftY.equals(c.getLocation().getX())));
+        Predicate combinedPredicate = allAligned(layoutComponents, LayoutComponentValidationsBuilder::leftEdge, baseLineLeftX);
 
         return new FinishValidationBuilder(combinedPredicate,
-                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineLeftY, LayoutOptions.ALIGNED_VERTICALLY_LEFT),
-                () -> buildFailedAlignValidationMessage(comparingComponentsNames, baseLineLeftY, LayoutOptions.ALIGNED_VERTICALLY_LEFT));
+                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineLeftX, LayoutOptions.ALIGNED_VERTICALLY_LEFT),
+                () -> buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineLeftX, LayoutOptions.ALIGNED_VERTICALLY_LEFT));
     }
 
     public FinishValidationBuilder alignedHorizontallyAll(LayoutComponent... layoutComponents) {
-        Integer baseLineTopY = (int)this.getLocation().getY();
-        Integer baseLineBottomY = (int)(this.getLocation().getY() + this.getSize().getHeight());
+        double baseLineTopY = topEdge(this);
+        double baseLineBottomY = bottomEdge(this);
         var comparingComponentsNames = getLayoutComponentsNames(layoutComponents);
-        Predicate combinedPredicate = (s) -> true;
-        Arrays.stream(layoutComponents).forEach(c -> {
-            var topY = c.getLocation().getY();
-            var bottomY = c.getLocation().getY() + c.getSize().getHeight();
-            combinedPredicate.and((r) -> baseLineTopY.equals(topY)).and((r) -> baseLineBottomY.equals(bottomY));
-        });
+        Predicate combinedPredicate = allAligned(layoutComponents, LayoutComponentValidationsBuilder::topEdge, baseLineTopY)
+                .and(allAligned(layoutComponents, LayoutComponentValidationsBuilder::bottomEdge, baseLineBottomY));
 
         return new FinishValidationBuilder(combinedPredicate,
-                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_TOP) +
-                        buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineBottomY, LayoutOptions.ALIGNED_HORIZONTALLY_BOTTOM),
-                () -> buildFailedAlignValidationMessage(comparingComponentsNames, baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_TOP) +
-                        buildFailedAlignValidationMessage(comparingComponentsNames, baseLineBottomY, LayoutOptions.ALIGNED_HORIZONTALLY_BOTTOM));
+                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_TOP) +
+                        buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineBottomY, LayoutOptions.ALIGNED_HORIZONTALLY_BOTTOM),
+                () -> buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_TOP) +
+                        buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineBottomY, LayoutOptions.ALIGNED_HORIZONTALLY_BOTTOM));
     }
 
     public FinishValidationBuilder alignedHorizontallyCentered(LayoutComponent... layoutComponents) {
-        Integer baseLineTopY = (int)(this.getLocation().getY() + this.getSize().getHeight() / 2);
+        double baseLineCenterY = horizontalCenter(this);
         var comparingComponentsNames = getLayoutComponentsNames(layoutComponents);
-        Predicate combinedPredicate = (s) -> true;
-        Arrays.stream(layoutComponents).forEach(c -> {
-            var bottomY = c.getLocation().getY() + c.getSize().getHeight() / 2;
-            combinedPredicate.and((r) -> baseLineTopY.equals(bottomY));
-        });
+        Predicate combinedPredicate = allAligned(layoutComponents, LayoutComponentValidationsBuilder::horizontalCenter, baseLineCenterY);
 
         return new FinishValidationBuilder(combinedPredicate,
-                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_CENTERED),
-                () -> buildFailedAlignValidationMessage(comparingComponentsNames, baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_CENTERED));
+                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineCenterY, LayoutOptions.ALIGNED_HORIZONTALLY_CENTERED),
+                () -> buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineCenterY, LayoutOptions.ALIGNED_HORIZONTALLY_CENTERED));
     }
 
     public FinishValidationBuilder alignedHorizontallyTop(LayoutComponent... layoutComponents) {
-        Integer baseLineTopY = (int)this.getLocation().getY();
+        double baseLineTopY = topEdge(this);
         var comparingComponentsNames = getLayoutComponentsNames(layoutComponents);
-        Predicate combinedPredicate = (s) -> true;
-        Arrays.stream(layoutComponents).forEach(c -> combinedPredicate.and((r) -> baseLineTopY.equals(c.getLocation().getY())));
+        Predicate combinedPredicate = allAligned(layoutComponents, LayoutComponentValidationsBuilder::topEdge, baseLineTopY);
 
         return new FinishValidationBuilder(combinedPredicate,
-                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_TOP),
-                () -> buildFailedAlignValidationMessage(comparingComponentsNames, baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_TOP));
+                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_TOP),
+                () -> buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineTopY, LayoutOptions.ALIGNED_HORIZONTALLY_TOP));
     }
 
     public FinishValidationBuilder alignedHorizontallyBottom(LayoutComponent... layoutComponents) {
-        Integer baseLineBottomY = (int)(this.getLocation().getY() + this.getSize().getHeight());
+        double baseLineBottomY = bottomEdge(this);
         var comparingComponentsNames = getLayoutComponentsNames(layoutComponents);
-        Predicate combinedPredicate = (s) -> true;
-        Arrays.stream(layoutComponents).forEach(c -> {
-            var bottomY = c.getLocation().getY() + c.getSize().getHeight();
-            combinedPredicate.and((r) -> baseLineBottomY.equals(bottomY));
-        });
+        Predicate combinedPredicate = allAligned(layoutComponents, LayoutComponentValidationsBuilder::bottomEdge, baseLineBottomY);
 
         return new FinishValidationBuilder(combinedPredicate,
-                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, baseLineBottomY, LayoutOptions.ALIGNED_HORIZONTALLY_BOTTOM),
-                () -> buildFailedAlignValidationMessage(comparingComponentsNames, baseLineBottomY, LayoutOptions.ALIGNED_HORIZONTALLY_BOTTOM));
+                () -> buildNotificationAlignValidationMessage(comparingComponentsNames, (int)baseLineBottomY, LayoutOptions.ALIGNED_HORIZONTALLY_BOTTOM),
+                () -> buildFailedAlignValidationMessage(comparingComponentsNames, (int)baseLineBottomY, LayoutOptions.ALIGNED_HORIZONTALLY_BOTTOM));
+    }
+
+    // Each component's edge must equal the base line. The predicates are combined with allMatch/and
+    // and returned, unlike Predicate.and(...) results that were previously discarded.
+    private static Predicate<Object> allAligned(LayoutComponent[] layoutComponents, ToDoubleFunction<LayoutComponent> edge, double baseLine) {
+        return (r) -> Arrays.stream(layoutComponents).allMatch(c -> edge.applyAsDouble(c) == baseLine);
+    }
+
+    private static double leftEdge(LayoutComponent component) {
+        return component.getLocation().getX();
+    }
+
+    private static double rightEdge(LayoutComponent component) {
+        return component.getLocation().getX() + component.getSize().getWidth();
+    }
+
+    private static double verticalCenter(LayoutComponent component) {
+        return component.getLocation().getX() + component.getSize().getWidth() / 2;
+    }
+
+    private static double topEdge(LayoutComponent component) {
+        return component.getLocation().getY();
+    }
+
+    private static double bottomEdge(LayoutComponent component) {
+        return component.getLocation().getY() + component.getSize().getHeight();
+    }
+
+    private static double horizontalCenter(LayoutComponent component) {
+        return component.getLocation().getY() + component.getSize().getHeight() / 2;
     }
 
     public LayoutPreciseValidationBuilder height() {
@@ -200,7 +205,7 @@ public abstract class LayoutComponentValidationsBuilder implements LayoutCompone
     }
 
     public LayoutPreciseValidationBuilder width() {
-        return new LayoutPreciseValidationBuilder(this.getSize().getHeight());
+        return new LayoutPreciseValidationBuilder(this.getSize().getWidth());
     }
 
     private String getLayoutComponentsNames(LayoutComponent[] layoutComponents) {
