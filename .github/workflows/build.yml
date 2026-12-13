@@ -25,4 +25,4 @@ jobs:
       # testFailureIgnore=false, so a failing test fails this step. The other test modules
       # need a device, an app or external sites and stay skipped in CI.
       - name: Run unit tests
-        run: mvn -B test -pl bellatrix.layout,bellatrix.desktop,bellatrix.android,bellatrix.ios,framework-tests/bellatrix.core.tests
+        run: mvn -B test -pl bellatrix.layout,bellatrix.api,bellatrix.desktop,bellatrix.android,bellatrix.ios,framework-tests/bellatrix.core.tests

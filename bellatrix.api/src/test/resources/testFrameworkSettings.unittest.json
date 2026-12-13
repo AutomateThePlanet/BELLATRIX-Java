@@ -1,0 +1,11 @@
+{
+  "apiSettings": {
+    "baseUri": "https://api.bellatrix.test",
+    "basePath": "/v1",
+    "headers": [
+      {
+        "X-Client": "bellatrix-unit-test"
+      }
+    ]
+  }
+}
