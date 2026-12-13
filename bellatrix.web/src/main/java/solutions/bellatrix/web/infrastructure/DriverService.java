@@ -106,6 +106,21 @@ public class DriverService {
         DRIVER_MANAGER.get().close();
     }
 
+    // Reads a properties stream and closes it; null when there is no stream or it can't be read.
+    static Properties readProperties(InputStream input) {
+        if (input == null) {
+            return null;
+        }
+
+        try (input) {
+            var properties = new Properties();
+            properties.load(input);
+            return properties;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     private static class DriverManager {
         private DriverManager() {
         }
@@ -513,15 +528,8 @@ public class DriverService {
             if (buildName == null) {
                 // No buildName system property or application.properties entry: return null, so the caller
                 // falls back to the "build" value from the grid arguments.
-                InputStream input = ConfigurationService.class.getResourceAsStream("/application.properties");
-                if (input == null) {
-                    return null;
-                }
-
-                var p = new Properties();
-                try {
-                    p.load(input);
-                } catch (IOException e) {
+                var p = readProperties(ConfigurationService.class.getResourceAsStream("/application.properties"));
+                if (p == null) {
                     return null;
                 }
 
