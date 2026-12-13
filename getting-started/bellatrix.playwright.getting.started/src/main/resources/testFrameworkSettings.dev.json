@@ -65,7 +65,7 @@
             "osVersion": "11",
             "browserVersion": "latest",
             "debug": "true",
-            "buildName": "{randomNumber}",
+            "buildName": "bellatrix-playwright",
             "projectName": "randomTest",
             "seleniumVersion": "4.8.0",
             "idleTimeout": "30 ",
