@@ -72,4 +72,19 @@
             <version>2.15.3</version>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Unit tests that need no Appium, WinAppDriver, browser or network: fail the build on a
+                 test failure. The root pom keeps testFailureIgnore=true for the environment-dependent
+                 test modules. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <testFailureIgnore>false</testFailureIgnore>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

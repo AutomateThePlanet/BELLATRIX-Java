@@ -48,21 +48,42 @@ import static io.restassured.RestAssured.given;
 
 @UtilityClass
 public class DriverService {
-    private static ThreadLocal<DriverManager> DRIVER_MANAGER = new ThreadLocal<DriverManager>();
+    // One driver manager and one set of custom options per thread, created on first use, so tests that run
+    // on other threads (parallel execution) get their own instead of a null.
+    private static final ThreadLocal<DriverManager> DRIVER_MANAGER = ThreadLocal.withInitial(DriverService::createDriverManager);
+    private static final ThreadLocal<Map<String, String>> CUSTOM_DRIVER_OPTIONS = ThreadLocal.withInitial(HashMap::new);
 
-    static {
+    private static DriverManager createDriverManager() {
         var driverManager = new DriverManager();
         SingletonFactory.register(driverManager);
         ShutdownManager.register(driverManager::close);
-        DRIVER_MANAGER.set(driverManager);
+        return driverManager;
     }
 
     public static Map<String, String> getCustomDriverOptions() {
-        return DRIVER_MANAGER.get().customDriverOptions;
+        return CUSTOM_DRIVER_OPTIONS.get();
     }
 
     public static void addDriverOptions(String key, String value) {
-        DRIVER_MANAGER.get().addDriverOptions(key, value);
+        CUSTOM_DRIVER_OPTIONS.get().put(key, value);
+    }
+
+    static MutableCapabilities createRegularModeOptions(BrowserConfiguration configuration) {
+        return createDriverManagerFor(configuration).createRegularModeOptions(null);
+    }
+
+    static MutableCapabilities createGridModeCapabilities(BrowserConfiguration configuration, GridSettings gridSettings) {
+        return createDriverManagerFor(configuration).createGridModeCapabilities(gridSettings);
+    }
+
+    static MutableCapabilities createCloudGridModeCapabilities(BrowserConfiguration configuration, GridSettings gridSettings) {
+        return createDriverManagerFor(configuration).createCloudGridModeCapabilities(gridSettings);
+    }
+
+    private static DriverManager createDriverManagerFor(BrowserConfiguration configuration) {
+        var driverManager = new DriverManager();
+        driverManager.browserConfiguration = configuration;
+        return driverManager;
     }
 
     public static WebDriver getWrappedDriver() {
@@ -91,14 +112,9 @@ public class DriverService {
 
         private boolean disposed = true;
         private BrowserConfiguration browserConfiguration;
-        private final Map<String, String> customDriverOptions = new HashMap<>();
         private WebDriver wrapppedDriver;
         private boolean isBuildNameSet;
         private  String buildName;
-
-        public void addDriverOptions(String key, String value) {
-            customDriverOptions.put(key, value);
-        }
 
         public WebDriver start(BrowserConfiguration configuration) {
             if (disposed) {
@@ -142,6 +158,19 @@ public class DriverService {
         }
 
         private WebDriver initializeDriverCloudGridMode(GridSettings gridSettings) {
+            var caps = createCloudGridModeCapabilities(gridSettings);
+            WebDriver driver = null;
+            try {
+                var url = getUrl(gridSettings.getUrl());
+                driver = new RemoteWebDriver(new URI(url).toURL(), caps);
+            } catch (Exception e) {
+                DebugInformation.printStackTrace(e);
+            }
+
+            return driver;
+        }
+
+        private MutableCapabilities createCloudGridModeCapabilities(GridSettings gridSettings) {
             MutableCapabilities caps = new MutableCapabilities();
 
             switch (browserConfiguration.getBrowser()) {
@@ -174,7 +203,7 @@ public class DriverService {
 
             // Anton: maybe this is something else for other clouds, should be tested.
             // If this is the case, we need to have branching per provider name.
-            options.put("sessionName", getBrowserConfiguration().getTestName());
+            options.put("sessionName", browserConfiguration.getTestName());
             // if (gridSettings.getProviderName() == "browserstack") {
             // options.put("sessionName", getBrowserConfiguration().getTestName());
             // }
@@ -182,18 +211,26 @@ public class DriverService {
             addGridOptions(options, gridSettings);
 
             caps.setCapability(gridSettings.getOptionsName(), options);
+            addDriverOptions(caps);
+            return caps;
+        }
+
+        private WebDriver initializeDriverGridMode(GridSettings gridSettings) {
+            var caps = createGridModeCapabilities(gridSettings);
             WebDriver driver = null;
             try {
-                var url = getUrl(gridSettings.getUrl());
+                var gridUrl = gridSettings.getUrl();
+                var url  = getUrl(gridUrl);
+
                 driver = new RemoteWebDriver(new URI(url).toURL(), caps);
-            } catch (Exception e) {
+            } catch (MalformedURLException | URISyntaxException e) {
                 DebugInformation.printStackTrace(e);
             }
 
             return driver;
         }
 
-        private WebDriver initializeDriverGridMode(GridSettings gridSettings) {
+        private MutableCapabilities createGridModeCapabilities(GridSettings gridSettings) {
             var caps = new DesiredCapabilities();
             if (browserConfiguration.getPlatform() != Platform.ANY) {
                 caps.setCapability("platform", browserConfiguration.getPlatform());
@@ -241,21 +278,11 @@ public class DriverService {
                 }
             }
 
-            WebDriver driver = null;
-            try {
-                var gridUrl = gridSettings.getUrl();
-                var url  = getUrl(gridUrl);
-
-                driver = new RemoteWebDriver(new URI(url).toURL(), caps);
-            } catch (MalformedURLException | URISyntaxException e) {
-                DebugInformation.printStackTrace(e);
-            }
-
-            return driver;
+            addDriverOptions(caps);
+            return caps;
         }
 
         private WebDriver initializeDriverRegularMode() {
-            WebDriver driver = null;
             boolean shouldCaptureHttpTraffic = ConfigurationService.get(WebSettings.class).getShouldCaptureHttpTraffic();
 
             Proxy proxyConfig = null;
@@ -265,10 +292,26 @@ public class DriverService {
                 ProxyServer.newHar();
             }
 
+            var options = createRegularModeOptions(proxyConfig);
+            return switch (browserConfiguration.getBrowser()) {
+                case CHROME, CHROME_HEADLESS -> new ChromeDriver((ChromeOptions)options);
+                case CHROME_MOBILE -> new TouchableWebDriver((ChromeOptions)options);
+                case FIREFOX, FIREFOX_HEADLESS -> new FirefoxDriver((FirefoxOptions)options);
+                case EDGE, EDGE_HEADLESS -> new EdgeDriver((EdgeOptions)options);
+                case SAFARI -> new SafariDriver((SafariOptions)options);
+                case INTERNET_EXPLORER -> new InternetExplorerDriver((InternetExplorerOptions)options);
+                default -> null;
+            };
+        }
+
+        // Options from the browser configuration and the ones added with app().addDriverOptions() go last,
+        // so they override the framework defaults. proxyConfig is null when HTTP traffic is not captured.
+        private MutableCapabilities createRegularModeOptions(Proxy proxyConfig) {
+            boolean shouldCaptureHttpTraffic = proxyConfig != null;
+            MutableCapabilities options = null;
             switch (browserConfiguration.getBrowser()) {
                 case CHROME -> {
                     var chromeOptions = new ChromeOptions();
-                    addDriverOptions(chromeOptions);
                     addDriverCapabilities(chromeOptions);
                     chromeOptions.addArguments("--log-level=3","--remote-allow-origins=*", "--disable-search-engine-choice-screen");
                     chromeOptions.setAcceptInsecureCerts(true);
@@ -278,11 +321,10 @@ public class DriverService {
                         chromeOptions.setProxy(proxyConfig);
                     }
 
-                    driver = new ChromeDriver(chromeOptions);
+                    options = chromeOptions;
                 }
                 case CHROME_HEADLESS -> {
                     var chromeHeadlessOptions = new ChromeOptions();
-                    addDriverOptions(chromeHeadlessOptions);
                     chromeHeadlessOptions.setAcceptInsecureCerts(true);
                     chromeHeadlessOptions.addArguments("--log-level=3","--remote-allow-origins=*", "--disable-search-engine-choice-screen");
                     chromeHeadlessOptions.setCapability(CapabilityType.UNHANDLED_PROMPT_BEHAVIOUR, UnexpectedAlertBehaviour.ACCEPT);
@@ -290,11 +332,10 @@ public class DriverService {
                     System.setProperty("webdriver.chrome.silentOutput", "true");
                     if (shouldCaptureHttpTraffic) chromeHeadlessOptions.setProxy(proxyConfig);
 
-                    driver = new ChromeDriver(chromeHeadlessOptions);
+                    options = chromeHeadlessOptions;
                 }
                 case CHROME_MOBILE -> {
                     var chromeHeadlessOptions = new ChromeOptions();
-                    addDriverOptions(chromeHeadlessOptions);
                     chromeHeadlessOptions.setAcceptInsecureCerts(true);
                     chromeHeadlessOptions.addArguments("--log-level=3","--remote-allow-origins=*", "--disable-search-engine-choice-screen");
                     chromeHeadlessOptions.setCapability(CapabilityType.UNHANDLED_PROMPT_BEHAVIOUR, UnexpectedAlertBehaviour.ACCEPT);
@@ -312,54 +353,52 @@ public class DriverService {
                     System.setProperty("webdriver.chrome.silentOutput", "true");
                     if (shouldCaptureHttpTraffic) chromeHeadlessOptions.setProxy(proxyConfig);
 
-                    driver = new TouchableWebDriver(chromeHeadlessOptions);
+                    options = chromeHeadlessOptions;
                 }
                 case FIREFOX -> {
                     var firefoxOptions = new FirefoxOptions();
-                    addDriverOptions(firefoxOptions);
                     firefoxOptions.setAcceptInsecureCerts(true);
                     if (shouldCaptureHttpTraffic) firefoxOptions.setProxy(proxyConfig);
-                    driver = new FirefoxDriver(firefoxOptions);
+                    options = firefoxOptions;
                 }
                 case FIREFOX_HEADLESS -> {
                     var firefoxHeadlessOptions = new FirefoxOptions();
-                    addDriverOptions(firefoxHeadlessOptions);
                     firefoxHeadlessOptions.setAcceptInsecureCerts(true);
                     firefoxHeadlessOptions.addArguments("--headless");
                     if (shouldCaptureHttpTraffic) firefoxHeadlessOptions.setProxy(proxyConfig);
-                    driver = new FirefoxDriver(firefoxHeadlessOptions);
+                    options = firefoxHeadlessOptions;
                 }
                 case EDGE -> {
                     var edgeOptions = new EdgeOptions();
-                    addDriverOptions(edgeOptions);
                     if (shouldCaptureHttpTraffic) edgeOptions.setProxy(proxyConfig);
-                    driver = new EdgeDriver(edgeOptions);
+                    options = edgeOptions;
                 }
                 case EDGE_HEADLESS -> {
                     var edgeOptions = new EdgeOptions();
                     edgeOptions.addArguments("--headless");
                     edgeOptions.addArguments("--disable-gpu");
-                    addDriverOptions(edgeOptions);
                     if (shouldCaptureHttpTraffic) edgeOptions.setProxy(proxyConfig);
-                    driver = new EdgeDriver(edgeOptions);
+                    options = edgeOptions;
                 }
                 case SAFARI -> {
                     System.setProperty("webdriver.safari.driver", "/usr/bin/safaridriver");
                     var safariOptions = new SafariOptions();
-                    addDriverOptions(safariOptions);
                     if (shouldCaptureHttpTraffic) safariOptions.setProxy(proxyConfig);
-                    driver = new SafariDriver(safariOptions);
+                    options = safariOptions;
                 }
                 case INTERNET_EXPLORER -> {
                     var internetExplorerOptions = new InternetExplorerOptions();
-                    addDriverOptions(internetExplorerOptions);
                     internetExplorerOptions.introduceFlakinessByIgnoringSecurityDomains().ignoreZoomSettings();
                     if (shouldCaptureHttpTraffic) internetExplorerOptions.setProxy(proxyConfig);
-                    driver = new InternetExplorerDriver(internetExplorerOptions);
+                    options = internetExplorerOptions;
                 }
             }
 
-            return driver;
+            if (options != null) {
+                addDriverOptions(options);
+            }
+
+            return options;
         }
 
         private DesiredCapabilities addDriverCapabilities(ChromeOptions chromeOptions) {
@@ -447,9 +486,13 @@ public class DriverService {
             }
         }
 
-        private <TOption extends MutableCapabilities> void addDriverOptions(TOption chromeOptions) {
+        private <TOption extends MutableCapabilities> void addDriverOptions(TOption options) {
             for (var optionKey : browserConfiguration.driverOptions.keySet()) {
-                chromeOptions.setCapability(optionKey, browserConfiguration.driverOptions.get(optionKey));
+                options.setCapability(optionKey, browserConfiguration.driverOptions.get(optionKey));
+            }
+
+            for (var customOption : CUSTOM_DRIVER_OPTIONS.get().entrySet()) {
+                options.setCapability(customOption.getKey(), customOption.getValue());
             }
         }
 
@@ -519,9 +562,6 @@ public class DriverService {
             if (wrapppedDriver != null) {
                 DebugInformation.debugInfo("SHUTTING DOWN WRAPPED_DRIVER");
                 wrapppedDriver.quit();
-                if (customDriverOptions != null) {
-                    customDriverOptions.clear();
-                }
             }
 
             boolean shouldCaptureHttpTraffic = ConfigurationService.get(WebSettings.class).getShouldCaptureHttpTraffic();
