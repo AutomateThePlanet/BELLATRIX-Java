@@ -20,4 +20,9 @@ jobs:
           java-version: '19'
           distribution: 'adopt'
       - name: Build with Maven
-        run: mvn clean install -DskipTests
+        run: mvn -B clean install -DskipTests
+      # Unit tests that need no Appium, WinAppDriver, browser or network. Their poms set
+      # testFailureIgnore=false, so a failing test fails this step. The other test modules
+      # need a device, an app or external sites and stay skipped in CI.
+      - name: Run unit tests
+        run: mvn -B test -pl bellatrix.layout,bellatrix.desktop,bellatrix.android,bellatrix.ios,framework-tests/bellatrix.core.tests
