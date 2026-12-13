@@ -16,6 +16,7 @@ package solutions.bellatrix.desktop.infrastructure;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import solutions.bellatrix.desktop.configuration.GridSettings;
 
 import java.util.concurrent.CompletableFuture;
 
@@ -40,7 +41,7 @@ public class CustomDriverOptionsTests {
     public void customDriverOptionsReachGridModeCapabilities() {
         DriverService.addDriverOptions("appArguments", "MyTestFile.txt");
 
-        var caps = DriverService.createGridModeOptions(appConfiguration);
+        var caps = DriverService.createGridModeOptions(appConfiguration, new GridSettings());
 
         Assertions.assertEquals("MyTestFile.txt", caps.getCapability("appArguments"));
     }
