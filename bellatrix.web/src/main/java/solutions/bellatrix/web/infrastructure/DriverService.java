@@ -511,7 +511,13 @@ public class DriverService {
             }
 
             if (buildName == null) {
+                // No buildName system property or application.properties entry: return null, so the caller
+                // falls back to the "build" value from the grid arguments.
                 InputStream input = ConfigurationService.class.getResourceAsStream("/application.properties");
+                if (input == null) {
+                    return null;
+                }
+
                 var p = new Properties();
                 try {
                     p.load(input);
@@ -523,7 +529,7 @@ public class DriverService {
                     buildName = p.getProperty("buildName");
                 }
 
-                if (buildName.equals("{randomNumber}") && !isBuildNameSet) {
+                if ("{randomNumber}".equals(buildName) && !isBuildNameSet) {
                     buildName = TimestampBuilder.buildUniqueTextByPrefix("LE_");
                     isBuildNameSet = true;
                 }
