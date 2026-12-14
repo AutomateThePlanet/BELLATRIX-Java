@@ -952,7 +952,13 @@ public class WebComponent extends LayoutComponentValidationsBuilder implements C
 
     protected void setValue(EventListener<ComponentActionEventArgs> gettingValue, EventListener<ComponentActionEventArgs> gotValue, String value) {
         gettingValue.broadcast(new ComponentActionEventArgs(this, value));
-        javaScriptService.execute(String.format("arguments[0].value = '%s';", value), getWrappedElement());
+        // React, Vue and Angular controlled inputs ignore a changed "value" attribute. Set the value through the
+        // prototype's native setter (so React's value tracker sees the change) and raise bubbling input and change events.
+        // The value is passed as a script argument, so quotes in it cannot break the script.
+        javaScriptService.execute(
+                "var d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(arguments[0]), 'value'); if (d && d.set) { d.set.call(arguments[0], arguments[1]); } else { arguments[0].value = arguments[1]; } arguments[0].dispatchEvent(new Event('input', { bubbles: true })); arguments[0].dispatchEvent(new Event('change', { bubbles: true }));",
+                getWrappedElement(),
+                value);
         gotValue.broadcast(new ComponentActionEventArgs(this, value));
     }
 
